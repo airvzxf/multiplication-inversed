@@ -8,7 +8,9 @@ fn main() {
         std::process::exit(1);
     }
 
-    let number: u64 = match args[1].parse() {
+    let number_str = &args[1];
+
+    let number: u64 = match number_str.parse() {
         Ok(num) => num,
         Err(_) => {
             eprintln!("Error: The argument must be a positive integer.");
@@ -17,4 +19,11 @@ fn main() {
     };
 
     println!("The number provided is: {}", number);
+    print_number_in_reverse(number_str);
+}
+
+fn print_number_in_reverse(number_str: &str) {
+    for c in number_str.chars().rev() {
+        println!("{}", c);
+    }
 }
