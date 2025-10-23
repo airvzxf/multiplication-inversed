@@ -21,7 +21,6 @@ fn main() {
     };
 
     println!("The number provided is: {}", number);
-    show_multiplication_pairs(number);
     print_number_in_reverse(number_str);
 }
 
@@ -31,17 +30,19 @@ fn show_multiplication_pairs(number: u64) {
     if pairs.is_empty() {
         println!("No multiplication pairs found for the last digit of {}.", number);
     } else {
-        println!("\nPossible multiplication pairs for the last digit ({}):", number % 10);
+        println!("Possible multiplication pairs for the last digit ({}):", number % 10);
         for (a, b) in pairs {
             println!("{} * {}", a, b);
         }
-        println!(""); // Add a newline for separation
+        println!(); // Add a newline for separation
     }
 }
 
 fn print_number_in_reverse(number_str: &str) {
-    println!("Digits of the number in reverse:");
+    println!("\nDigits of the number in reverse with their pairs:");
     for c in number_str.chars().rev() {
-        println!("{}", c);
+        println!("Digit: {}", c);
+        let digit = c.to_digit(10).unwrap() as u64;
+        show_multiplication_pairs(digit);
     }
 }
