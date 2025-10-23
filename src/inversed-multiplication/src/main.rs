@@ -1,5 +1,7 @@
 use std::env;
 
+mod multiplication_logic;
+
 fn main() {
     let args: Vec<String> = env::args().collect();
 
@@ -19,10 +21,26 @@ fn main() {
     };
 
     println!("The number provided is: {}", number);
+    show_multiplication_pairs(number);
     print_number_in_reverse(number_str);
 }
 
+fn show_multiplication_pairs(number: u64) {
+    let pairs = multiplication_logic::find_inverse_multiplication_pairs(number);
+
+    if pairs.is_empty() {
+        println!("No multiplication pairs found for the last digit of {}.", number);
+    } else {
+        println!("\nPossible multiplication pairs for the last digit ({}):", number % 10);
+        for (a, b) in pairs {
+            println!("{} * {}", a, b);
+        }
+        println!(""); // Add a newline for separation
+    }
+}
+
 fn print_number_in_reverse(number_str: &str) {
+    println!("Digits of the number in reverse:");
     for c in number_str.chars().rev() {
         println!("{}", c);
     }
