@@ -18,10 +18,38 @@ pub fn find_inverse_multiplication_pairs(number: u64) -> Vec<(u8, u8, u8, u8)> {
         for b in a..=9 {
             let product = a * b;
             if product % 10 == last_digit {
-                pairs.push((a, b, (product / 10) as u8, (product % 10) as u8));
+                pairs.push((a, b, product / 10, product % 10));
                 if a != b {
-                    pairs.push((b, a, (product / 10) as u8, (product % 10) as u8));
+                    pairs.push((b, a, product / 10, product % 10));
                 }
+            }
+        }
+    }
+    pairs
+}
+
+/// Given a target digit and a carry from the previous step, this function finds pairs of single-digit numbers (a, b)
+/// such that (previous_carry + a * b) results in the target_digit as its unit digit.
+///
+/// # Arguments
+///
+/// * `target_digit` - The unit digit we are trying to achieve for the current position.
+/// * `previous_carry` - The carry-over from the previous multiplication step.
+///
+/// # Returns
+///
+/// A vector of tuples, where each tuple contains a pair of factors (a, b), the new carry-over (tens),
+/// and the unit digit of the sum (which should be equal to target_digit).
+pub fn find_multiplication_pairs_for_digit(target_digit: u8, previous_carry: u8) -> Vec<(u8, u8, u8, u8)> {
+    let mut pairs = Vec::new();
+
+    for a in 0..=9 {
+        for b in 0..=9 {
+            let product = a * b;
+            let sum_with_carry = previous_carry + product;
+
+            if sum_with_carry % 10 == target_digit {
+                pairs.push((a, b, sum_with_carry / 10, sum_with_carry % 10));
             }
         }
     }
@@ -65,5 +93,46 @@ mod tests {
         let mut expected_pairs_for_1 = vec![(1, 1, 0, 1), (3, 7, 2, 1), (7, 3, 2, 1), (9, 9, 8, 1)];
         expected_pairs_for_1.sort();
         assert_eq!(pairs_for_1, expected_pairs_for_1);
+    }
+
+    #[test]
+    fn test_find_multiplication_pairs_for_digit() {
+        // target_digit = 2, previous_carry = 0
+        let mut pairs_0_2 = find_multiplication_pairs_for_digit(2, 0);
+        pairs_0_2.sort();
+        let mut expected_0_2 = vec![
+            (1, 2, 0, 2), (2, 1, 0, 2), (2, 6, 1, 2), (6, 2, 1, 2), (3, 4, 1, 2), (4, 3, 1, 2),
+            (4, 8, 3, 2), (8, 4, 3, 2), (6, 7, 4, 2), (7, 6, 4, 2), (8, 9, 7, 2), (9, 8, 7, 2)
+        ];
+        expected_0_2.sort();
+        assert_eq!(pairs_0_2, expected_0_2);
+
+        // target_digit = 2, previous_carry = 1 (meaning (a*b)%10 should be 1)
+        let mut pairs_1_2 = find_multiplication_pairs_for_digit(2, 1);
+        pairs_1_2.sort();
+        let mut expected_1_2 = vec![
+            (1, 1, 0, 2), (3, 7, 2, 2), (7, 3, 2, 2), (9, 9, 8, 2)
+        ];
+        expected_1_2.sort();
+        assert_eq!(pairs_1_2, expected_1_2);
+
+        // target_digit = 2, previous_carry = 3 (meaning (a*b)%10 should be 9)
+        let mut pairs_3_2 = find_multiplication_pairs_for_digit(2, 3);
+        pairs_3_2.sort();
+        let mut expected_3_2 = vec![
+            (1, 9, 1, 2), (9, 1, 1, 2), (3, 3, 1, 2), (7, 7, 5, 2)
+        ];
+        expected_3_2.sort();
+        assert_eq!(pairs_3_2, expected_3_2);
+
+        // target_digit = 2, previous_carry = 4 (meaning (a*b)%10 should be 8)
+        let mut pairs_4_2 = find_multiplication_pairs_for_digit(2, 4);
+        pairs_4_2.sort();
+        let mut expected_4_2 = vec![
+            (1, 8, 1, 2), (8, 1, 1, 2), (2, 4, 1, 2), (4, 2, 1, 2), (2, 9, 2, 2), (9, 2, 2, 2),
+            (3, 6, 2, 2), (6, 3, 2, 2), (4, 7, 3, 2), (7, 4, 3, 2), (6, 8, 5, 2), (8, 6, 5, 2)
+        ];
+        expected_4_2.sort();
+        assert_eq!(pairs_4_2, expected_4_2);
     }
 }
