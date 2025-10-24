@@ -35,11 +35,11 @@ pub fn build_initial_graph(last_digit: u64) -> Graph<String, u8, Directed> {
         let factor_b_node = *factor_nodes.entry(b).or_insert_with(|| graph.add_node(format!("Factor: {}", b)));
 
         // Edges from the pair to its factors, only if they haven't been added before
-        if added_pair_factor_edges.insert((pair_node, factor_a_node, 0)) {
-            graph.add_edge(pair_node, factor_a_node, 0);
+        if added_pair_factor_edges.insert((pair_node, factor_a_node, tens)) {
+            graph.add_edge(pair_node, factor_a_node, tens);
         }
-        if added_pair_factor_edges.insert((pair_node, factor_b_node, 0)) {
-            graph.add_edge(pair_node, factor_b_node, 0);
+        if added_pair_factor_edges.insert((pair_node, factor_b_node, tens)) {
+            graph.add_edge(pair_node, factor_b_node, tens);
         }
     }
 
