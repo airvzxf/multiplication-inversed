@@ -1,8 +1,8 @@
-use petgraph::dot::Dot;
 use std::env;
 
 mod graph_builder;
 mod multiplication_logic;
+use graph_builder::save_graph_to_dot_file;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -32,6 +32,7 @@ fn print_number_in_reverse(number_str: &str) {
         println!("Digit: {}", c);
         let digit = c.to_digit(10).unwrap() as u64;
         let graph = graph_builder::build_initial_graph(digit);
-        println!("{:?}", Dot::new(&graph));
+        save_graph_to_dot_file(&graph, "graph.dot").expect("Failed to write DOT file");
+        println!("DOT file 'graph.dot' generated successfully.");
     }
 }

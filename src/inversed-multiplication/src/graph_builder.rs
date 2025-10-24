@@ -2,6 +2,9 @@ use crate::multiplication_logic;
 use petgraph::graph::Graph;
 use petgraph::Directed;
 use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::Write;
+use petgraph::dot::Dot;
 
 pub fn build_initial_graph(last_digit: u64) -> Graph<String, u8, Directed> {
     let mut graph = Graph::<String, u8, Directed>::new();
@@ -41,4 +44,10 @@ pub fn build_initial_graph(last_digit: u64) -> Graph<String, u8, Directed> {
     }
 
     graph
+}
+
+pub fn save_graph_to_dot_file(graph: &Graph<String, u8, Directed>, filename: &str) -> std::io::Result<()> {
+    let mut file = File::create(filename)?;
+    file.write_all(format!("{:?}", Dot::new(graph)).as_bytes())?;
+    Ok(())
 }
