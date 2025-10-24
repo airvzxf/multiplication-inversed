@@ -31,8 +31,8 @@ fn show_multiplication_pairs(number: u64) {
         println!("No multiplication pairs found for the last digit of {}.", number);
     } else {
         println!("Possible multiplication pairs for the last digit ({}):", number % 10);
-        for (a, b) in pairs {
-            println!("{} * {}", a, b);
+        for (a, b, tens, units) in pairs {
+            println!("{} * {} = {}{}", a, b, tens, units);
         }
         println!(); // Add a newline for separation
     }
