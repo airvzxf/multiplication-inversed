@@ -1,5 +1,5 @@
+use clap::Parser;
 use std::collections::HashSet;
-use std::env;
 use petgraph::visit::EdgeRef;
 
 mod graph_builder;
@@ -8,15 +8,21 @@ use graph_builder::{
     build_first_digit_graph, extend_graph_for_digit_level, save_graph_to_dot_file,
 };
 
+#[derive(Parser)]
+#[command(author, version, about, long_about = None)]
+struct Cli {
+    /// The number to process
+    number: String,
+
+    /// The name of the output file
+    #[arg(short, long, default_value = "graph.dot")]
+    file: String,
+}
+
 fn main() {
-    let args: Vec<String> = env::args().collect();
+    let cli = Cli::parse();
 
-    if args.len() != 2 {
-        eprintln!("Usage: inversed-multiplication <number>");
-        std::process::exit(1);
-    }
-
-    let number_str = &args[1];
+    let number_str = &cli.number;
 
     let number: u64 = match number_str.parse() {
         Ok(num) => num,
@@ -27,10 +33,10 @@ fn main() {
     };
 
     println!("The number provided is: {}", number);
-    print_number_in_reverse(number_str);
+    print_number_in_reverse(number_str, &cli.file);
 }
 
-fn print_number_in_reverse(number_str: &str) {
+fn print_number_in_reverse(number_str: &str, filename: &str) {
     println!("\nBuilding graph for number: {}", number_str);
 
     let mut chars_iter = number_str.chars().rev().peekable();
@@ -82,10 +88,10 @@ fn print_number_in_reverse(number_str: &str) {
 
     save_graph_to_dot_file(
         &graph,
-        "graph.dot",
+        filename,
         &success_path_nodes,
         &success_path_edges,
     )
     .expect("Failed to write DOT file");
-    println!("DOT file 'graph.dot' generated successfully.");
+    println!("DOT file '{}' generated successfully.", filename);
 }
