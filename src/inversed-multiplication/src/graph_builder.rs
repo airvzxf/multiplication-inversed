@@ -1,11 +1,11 @@
 use crate::multiplication_logic;
-use petgraph::graph::{Graph, NodeIndex};
+use petgraph::graph::{EdgeIndex, Graph, NodeIndex};
+use petgraph::visit::EdgeRef;
 use petgraph::Directed;
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::fs::File;
 use std::io::Write;
-use petgraph::dot::Dot;
-use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EdgeWeight {
@@ -22,49 +22,72 @@ impl fmt::Display for EdgeWeight {
     }
 }
 
-pub fn build_first_digit_graph(last_digit: u64) -> (Graph<String, EdgeWeight, Directed>, Vec<(NodeIndex, u8)>) {
+pub fn build_first_digit_graph(
+    last_digit: u64,
+    is_last_digit: bool,
+) -> (
+    Graph<String, EdgeWeight, Directed>,
+    Vec<(NodeIndex, u8)>,
+    Vec<NodeIndex>,
+) {
     let mut graph = Graph::<String, EdgeWeight, Directed>::new();
     let mut pair_nodes = HashMap::new();
     let mut added_root_edges = HashSet::new();
     let mut current_level_pair_nodes = Vec::new();
+    let mut successful_nodes = Vec::new();
 
     let root_node = graph.add_node(format!("Digit: {}", last_digit));
 
     let pairs = multiplication_logic::find_inverse_multiplication_pairs(last_digit);
 
-    for (a, b, tens, _units) in pairs {
+    for (a, b, tens, units) in pairs {
         let (x, y) = if a < b { (a, b) } else { (b, a) };
         let pair_label = format!("{} * {}", x, y);
 
-        let pair_node = *pair_nodes.entry(pair_label.clone()).or_insert_with(|| graph.add_node(pair_label));
+        let pair_node = *pair_nodes
+            .entry(pair_label.clone())
+            .or_insert_with(|| graph.add_node(pair_label));
 
-        // Store the carry (tens) for the next level, but don't label the edge visually
         if added_root_edges.insert((root_node, pair_node, tens)) {
             graph.add_edge(root_node, pair_node, EdgeWeight::NoLabel);
-            current_level_pair_nodes.push((pair_node, tens)); // Store pair_node and its carry
+            current_level_pair_nodes.push((pair_node, tens));
+
+            let full_product = (a * b) as u64;
+            let full_product_node = graph.add_node(format!("Full Product: {}", full_product));
+            graph.add_edge(pair_node, full_product_node, EdgeWeight::NoLabel);
+
+            if is_last_digit {
+                if tens == 0 && units as u64 == last_digit {
+                    successful_nodes.push(full_product_node);
+                }
+            }
         }
     }
 
-    (graph, current_level_pair_nodes)
+    (graph, current_level_pair_nodes, successful_nodes)
 }
 
 pub fn extend_graph_for_digit_level(
     graph: &mut Graph<String, EdgeWeight, Directed>,
     target_digit: u8,
     previous_level_pair_nodes: &[(NodeIndex, u8)],
-) -> Vec<(NodeIndex, u8)> {
+    is_last_digit: bool,
+) -> (Vec<(NodeIndex, u8)>, Vec<NodeIndex>) {
     let mut pair_nodes = HashMap::new();
     let mut current_level_pair_nodes = Vec::new();
-    // No need for added_digit_node_edges or added_digit_to_pair_edges here
-    // because each path will have its own digit_node and pair_nodes
+    let mut successful_nodes = Vec::new();
 
     for (prev_pair_node, prev_carry) in previous_level_pair_nodes {
         let digit_node = graph.add_node(format!("Digit: {}", target_digit));
 
-        // Add edge from previous pair node to the new digit node, labeled with the carry from previous step
-        graph.add_edge(*prev_pair_node, digit_node, EdgeWeight::Carry(*prev_carry));
+        graph.add_edge(
+            *prev_pair_node,
+            digit_node,
+            EdgeWeight::Carry(*prev_carry),
+        );
 
-        let pairs = multiplication_logic::find_multiplication_pairs_for_digit(target_digit, *prev_carry);
+        let pairs =
+            multiplication_logic::find_multiplication_pairs_for_digit(target_digit, *prev_carry);
 
         let prev_pair_label = graph.node_weight(*prev_pair_node).unwrap().clone();
         let prev_factors: Vec<u8> = prev_pair_label
@@ -81,26 +104,64 @@ pub fn extend_graph_for_digit_level(
                 if processed_pairs.insert((x, y)) {
                     let pair_label = format!("{} * {}", x, y);
 
-                    let pair_node = *pair_nodes.entry(pair_label.clone()).or_insert_with(|| graph.add_node(pair_label));
+                    let pair_node = *pair_nodes
+                        .entry(pair_label.clone())
+                        .or_insert_with(|| graph.add_node(pair_label));
 
-                    // Add edge from the new digit node to the new pair node, weighted by the inherited carry (prev_carry)
                     graph.add_edge(digit_node, pair_node, EdgeWeight::Carry(*prev_carry));
                     current_level_pair_nodes.push((pair_node, new_tens));
 
-                    // Add a child node for the full product (previous_carry + a * b)
                     let full_product = *prev_carry as u64 + (a * b) as u64;
-                    let full_product_node = graph.add_node(format!("Full Product: {}", full_product));
+                    let full_product_node =
+                        graph.add_node(format!("Full Product: {}", full_product));
                     graph.add_edge(pair_node, full_product_node, EdgeWeight::NoLabel);
+
+                    if is_last_digit {
+                        if new_tens == 0 && full_product == target_digit as u64 {
+                            successful_nodes.push(full_product_node);
+                        }
+                    }
                 }
             }
         }
     }
 
-    current_level_pair_nodes
+    (current_level_pair_nodes, successful_nodes)
 }
 
-pub fn save_graph_to_dot_file(graph: &Graph<String, EdgeWeight, Directed>, filename: &str) -> std::io::Result<()> {
+pub fn save_graph_to_dot_file(
+    graph: &Graph<String, EdgeWeight, Directed>,
+    filename: &str,
+    success_nodes: &HashSet<NodeIndex>,
+    success_edges: &HashSet<EdgeIndex>,
+) -> std::io::Result<()> {
+    let edge_styler = |_, edge: petgraph::graph::EdgeReference<EdgeWeight>| {
+        let mut style = format!("label = \"{}\"", edge.weight());
+        if success_edges.contains(&edge.id()) {
+            style.push_str(", color=red, penwidth=2.0");
+        }
+        style
+    };
+
+    let node_styler = |_, node: (NodeIndex, &String)| {
+        let (node_idx, node_weight) = node;
+        let mut attrs = Vec::new();
+        attrs.push(format!("label = \"{}\"", node_weight));
+        if success_nodes.contains(&node_idx) {
+            attrs.push("style=filled".to_string());
+            attrs.push("fillcolor=lightblue".to_string());
+            attrs.push("color=red".to_string());
+        }
+        attrs.join(", ")
+    };
+
+    let dot = petgraph::dot::Dot::with_attr_getters(
+        graph,
+        &[], // No global graph attributes
+        &edge_styler,
+        &node_styler,
+    );
     let mut file = File::create(filename)?;
-    file.write_all(format!("{:?}", Dot::new(graph)).as_bytes())?;
+    file.write_all(format!("{:?}", dot).as_bytes())?;
     Ok(())
 }
