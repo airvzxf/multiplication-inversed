@@ -66,20 +66,30 @@ pub fn extend_graph_for_digit_level(
 
         let pairs = multiplication_logic::find_multiplication_pairs_for_digit(target_digit, *prev_carry);
 
+        let prev_pair_label = graph.node_weight(*prev_pair_node).unwrap().clone();
+        let prev_factors: Vec<u8> = prev_pair_label
+            .split(" * ")
+            .map(|s| s.parse::<u8>().unwrap())
+            .collect();
+        let prev_factor1 = prev_factors[0];
+        let prev_factor2 = prev_factors[1];
+
         for (a, b, new_tens, _new_units) in pairs {
-            let (x, y) = if a < b { (a, b) } else { (b, a) };
-            let pair_label = format!("{} * {}", x, y);
+            if a == prev_factor1 || a == prev_factor2 || b == prev_factor1 || b == prev_factor2 {
+                let (x, y) = if a < b { (a, b) } else { (b, a) };
+                let pair_label = format!("{} * {}", x, y);
 
-            let pair_node = *pair_nodes.entry(pair_label.clone()).or_insert_with(|| graph.add_node(pair_label));
+                let pair_node = *pair_nodes.entry(pair_label.clone()).or_insert_with(|| graph.add_node(pair_label));
 
-            // Add edge from the new digit node to the new pair node, weighted by the inherited carry (prev_carry)
-            graph.add_edge(digit_node, pair_node, EdgeWeight::Carry(*prev_carry));
-            current_level_pair_nodes.push((pair_node, new_tens));
+                // Add edge from the new digit node to the new pair node, weighted by the inherited carry (prev_carry)
+                graph.add_edge(digit_node, pair_node, EdgeWeight::Carry(*prev_carry));
+                current_level_pair_nodes.push((pair_node, new_tens));
 
-            // Add a child node for the full product (previous_carry + a * b)
-            let full_product = *prev_carry as u64 + (a * b) as u64;
-            let full_product_node = graph.add_node(format!("Full Product: {}", full_product));
-            graph.add_edge(pair_node, full_product_node, EdgeWeight::NoLabel);
+                // Add a child node for the full product (previous_carry + a * b)
+                let full_product = *prev_carry as u64 + (a * b) as u64;
+                let full_product_node = graph.add_node(format!("Full Product: {}", full_product));
+                graph.add_edge(pair_node, full_product_node, EdgeWeight::NoLabel);
+            }
         }
     }
 
