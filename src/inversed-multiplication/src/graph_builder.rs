@@ -53,7 +53,7 @@ pub fn build_first_digit_graph(
             current_level_pair_nodes.push((pair_node, tens));
 
             let full_product = (a * b) as u64;
-            let full_product_node = graph.add_node(format!("Full Product: {}", full_product));
+            let full_product_node = graph.add_node(format!("Product: {}", full_product));
             graph.add_edge(pair_node, full_product_node, EdgeWeight::NoLabel);
 
             if is_last_digit {
@@ -113,7 +113,7 @@ pub fn extend_graph_for_digit_level(
 
                     let full_product = *prev_carry as u64 + (a * b) as u64;
                     let full_product_node =
-                        graph.add_node(format!("Full Product: {}", full_product));
+                        graph.add_node(format!("Product: {}", full_product));
                     graph.add_edge(pair_node, full_product_node, EdgeWeight::NoLabel);
 
                     if is_last_digit {
