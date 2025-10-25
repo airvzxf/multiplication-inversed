@@ -73,11 +73,11 @@ pub fn extend_graph_for_digit_level(
     previous_level_pair_nodes: &[(NodeIndex, u8)],
     is_last_digit: bool,
 ) -> (Vec<(NodeIndex, u8)>, Vec<NodeIndex>) {
-    let mut pair_nodes = HashMap::new();
     let mut current_level_pair_nodes = Vec::new();
     let mut successful_nodes = Vec::new();
 
     for (prev_pair_node, prev_carry) in previous_level_pair_nodes {
+        let mut pair_nodes = HashMap::new();
         let digit_node = graph.add_node(format!("Digit: {}", target_digit));
 
         graph.add_edge(
