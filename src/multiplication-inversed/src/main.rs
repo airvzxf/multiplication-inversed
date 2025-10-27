@@ -17,13 +17,9 @@ struct Cli {
     /// The number to process
     number: String,
 
-    /// The name of the output file
-    #[arg(short, long, default_value = "graph.dot")]
-    file: String,
-
-    /// The name of the CSV output file
-    #[arg(short, long, default_value = "factors.csv")]
-    csv_file: String,
+    /// The name for the output files
+    #[arg(short, long, default_value = "factors")]
+    name: String,
 }
 
 fn main() {
@@ -39,13 +35,16 @@ fn main() {
         }
     };
 
+    let dot_file = format!("{}.dot", cli.name);
+    let csv_file = format!("{}.csv", cli.name);
+
     println!("The number provided is: {}", number);
-    print_number_in_reverse(number_str, &cli.file);
+    print_number_in_reverse(number_str, &dot_file);
 
     let factors = find_factors(number);
     let csv_content = generate_csv_content(number, &factors);
-    write_csv_file(&cli.csv_file, &csv_content).expect("Failed to write CSV file");
-    println!("CSV file '{}' generated successfully.", &cli.csv_file);
+    write_csv_file(&csv_file, &csv_content).expect("Failed to write CSV file");
+    println!("CSV file '{}' generated successfully.", &csv_file);
 }
 
 fn print_number_in_reverse(number_str: &str, filename: &str) {
