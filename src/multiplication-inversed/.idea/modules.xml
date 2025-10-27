@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/inversed-multiplication.iml" filepath="$PROJECT_DIR$/.idea/inversed-multiplication.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/multiplication-inversed.iml" filepath="$PROJECT_DIR$/.idea/multiplication-inversed.iml" />
     </modules>
   </component>
 </project>
