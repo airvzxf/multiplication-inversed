@@ -7,9 +7,11 @@ mod multiplication_logic;
 mod csv_generator;
 
 use graph_builder::{
-    build_first_digit_graph, extend_graph_for_digit_level, save_graph_to_dot_file,
+    build_first_digit_graph, extend_graph_for_digit_level, save_graph_to_dot_file, EdgeWeight,
 };
 use csv_generator::{find_factors, generate_csv_content, write_csv_file};
+use petgraph::graph::{Graph, NodeIndex, EdgeIndex};
+use petgraph::Directed;
 
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]
@@ -47,13 +49,16 @@ fn main() {
     println!("CSV file '{}' generated successfully.", &csv_file);
 }
 
-fn print_number_in_reverse(number_str: &str, filename: &str) {
-    println!("\nBuilding graph for number: {}", number_str);
-
+pub fn build_graph_from_number(
+    number_str: &str,
+) -> (
+    Graph<String, EdgeWeight, Directed>,
+    HashSet<NodeIndex>,
+    HashSet<EdgeIndex>,
+) {
     let mut chars_iter = number_str.chars().rev().peekable();
     let mut successful_nodes = Vec::new();
 
-    // Handle the first digit (last character of the reversed string)
     let (mut graph, mut previous_level_pair_nodes) = if let Some(c) = chars_iter.next() {
         let digit = c.to_digit(10).unwrap() as u64;
         let is_last_digit = chars_iter.peek().is_none();
@@ -61,11 +66,9 @@ fn print_number_in_reverse(number_str: &str, filename: &str) {
         successful_nodes.extend(s);
         (g, p)
     } else {
-        eprintln!("Error: Input number is empty.");
-        return;
+        return (Graph::new(), HashSet::new(), HashSet::new());
     };
 
-    // Handle subsequent digits
     while let Some(c) = chars_iter.next() {
         let target_digit = c.to_digit(10).unwrap() as u8;
         let is_last_digit = chars_iter.peek().is_none();
@@ -96,7 +99,12 @@ fn print_number_in_reverse(number_str: &str, filename: &str) {
             }
         }
     }
+    (graph, success_path_nodes, success_path_edges)
+}
 
+fn print_number_in_reverse(number_str: &str, filename: &str) {
+    println!("\nBuilding graph for number: {}", number_str);
+    let (graph, success_path_nodes, success_path_edges) = build_graph_from_number(number_str);
     save_graph_to_dot_file(
         &graph,
         filename,
@@ -105,4 +113,18 @@ fn print_number_in_reverse(number_str: &str, filename: &str) {
     )
     .expect("Failed to write DOT file");
     println!("DOT file '{}' generated successfully.", filename);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_build_graph_from_number() {
+        let (graph, success_nodes, success_edges) = build_graph_from_number("32");
+        assert_eq!(graph.node_count(), 47);
+        assert_eq!(graph.edge_count(), 46);
+        assert_eq!(success_nodes.len(), 15);
+        assert_eq!(success_edges.len(), 14);
+    }
 }

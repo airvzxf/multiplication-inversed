@@ -134,5 +134,19 @@ mod tests {
         ];
         expected_4_2.sort();
         assert_eq!(pairs_4_2, expected_4_2);
+
+        // target_digit = 5, previous_carry = 15 (meaning (a*b)%10 should be 0)
+        let mut pairs_15_5 = find_multiplication_pairs_for_digit(5, 15);
+        pairs_15_5.sort();
+        let mut expected_15_5 = vec![
+            (0, 0, 1, 5), (0, 1, 1, 5), (1, 0, 1, 5), (0, 2, 1, 5), (2, 0, 1, 5),
+            (0, 3, 1, 5), (3, 0, 1, 5), (0, 4, 1, 5), (4, 0, 1, 5), (0, 5, 1, 5),
+            (5, 0, 1, 5), (0, 6, 1, 5), (6, 0, 1, 5), (0, 7, 1, 5), (7, 0, 1, 5),
+            (0, 8, 1, 5), (8, 0, 1, 5), (0, 9, 1, 5), (9, 0, 1, 5), (2, 5, 2, 5),
+            (5, 2, 2, 5), (4, 5, 3, 5), (5, 4, 3, 5), (5, 6, 4, 5), (6, 5, 4, 5),
+            (5, 8, 5, 5), (8, 5, 5, 5)
+        ];
+        expected_15_5.sort();
+        assert_eq!(pairs_15_5, expected_15_5);
     }
 }

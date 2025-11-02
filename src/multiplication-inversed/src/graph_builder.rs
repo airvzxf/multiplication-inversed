@@ -165,3 +165,44 @@ pub fn save_graph_to_dot_file(
     file.write_all(format!("{:?}", dot).as_bytes())?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_build_first_digit_graph_structure() {
+        let (graph, pair_nodes, successful_nodes) = build_first_digit_graph(3, true);
+        assert_eq!(graph.node_count(), 5);
+        assert_eq!(graph.edge_count(), 4);
+        assert_eq!(successful_nodes.len(), 1);
+
+        let root_node = graph.externals(petgraph::Direction::Incoming).next().unwrap();
+        assert_eq!(graph[root_node], "Digit: 3");
+
+        let mut pair_node_labels = pair_nodes
+            .iter()
+            .map(|(idx, _)| graph[*idx].clone())
+            .collect::<Vec<_>>();
+        pair_node_labels.sort();
+        assert_eq!(pair_node_labels, vec!["1 * 3", "7 * 9"]);
+    }
+
+    #[test]
+    fn test_extend_graph_for_digit_level_structure() {
+        let (mut graph, pair_nodes, _) = build_first_digit_graph(3, false);
+        let (new_pair_nodes, successful_nodes) =
+            extend_graph_for_digit_level(&mut graph, 2, &pair_nodes, true);
+        assert_eq!(successful_nodes.len(), 1);
+
+        let mut new_pair_node_labels = new_pair_nodes
+            .iter()
+            .map(|(idx, _)| graph[*idx].clone())
+            .collect::<Vec<_>>();
+        new_pair_node_labels.sort();
+        assert_eq!(
+            new_pair_node_labels,
+            vec!["1 * 2", "3 * 4", "4 * 9", "7 * 8"]
+        );
+    }
+}
