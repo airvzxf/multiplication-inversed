@@ -1,15 +1,15 @@
 use clap::Parser;
-use std::collections::HashSet;
 use petgraph::visit::EdgeRef;
+use std::collections::HashSet;
 
 mod graph_builder;
 mod multiplication_logic;
 
 use graph_builder::{
-    build_first_digit_graph, extend_graph_for_digit_level, save_graph_to_dot_file, EdgeWeight,
+    EdgeWeight, build_first_digit_graph, extend_graph_for_digit_level, save_graph_to_dot_file,
 };
-use petgraph::graph::{Graph, NodeIndex, EdgeIndex};
 use petgraph::Directed;
+use petgraph::graph::{EdgeIndex, Graph, NodeIndex};
 
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]

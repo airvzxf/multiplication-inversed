@@ -1,7 +1,7 @@
 use crate::multiplication_logic;
+use petgraph::Directed;
 use petgraph::graph::{EdgeIndex, Graph, NodeIndex};
 use petgraph::visit::EdgeRef;
-use petgraph::Directed;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs::File;
