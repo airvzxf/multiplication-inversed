@@ -4,7 +4,9 @@ use std::collections::HashSet;
 
 mod graph_builder;
 mod multiplication_logic;
+mod csv_generator;
 
+use crate::csv_generator::save_graph_to_csv_file;
 use graph_builder::{
     EdgeWeight, build_first_digit_graph, extend_graph_for_digit_level, save_graph_to_dot_file,
 };
@@ -25,6 +27,10 @@ struct Cli {
     /// Only output the matched factors in the DOT file
     #[arg(long)]
     target_only: bool,
+
+    /// Generate a CSV file with the factors
+    #[arg(long)]
+    csv: bool,
 }
 
 fn main() {
@@ -41,9 +47,14 @@ fn main() {
     };
 
     let dot_file = format!("{}.dot", cli.name);
+    let csv_file = if cli.csv {
+        Some(format!("{}.csv", cli.name))
+    } else {
+        None
+    };
 
     println!("The number provided is: {}", number);
-    print_number_in_reverse(number_str, &dot_file, cli.target_only);
+    print_number_in_reverse(number_str, &dot_file, cli.target_only, csv_file.as_deref());
 }
 
 pub fn build_graph_from_number(
@@ -99,7 +110,7 @@ pub fn build_graph_from_number(
     (graph, success_path_nodes, success_path_edges)
 }
 
-fn print_number_in_reverse(number_str: &str, filename: &str, target_only: bool) {
+fn print_number_in_reverse(number_str: &str, filename: &str, target_only: bool, csv_filename: Option<&str>) {
     println!("\nBuilding graph for number: {}", number_str);
     let (graph, success_path_nodes, success_path_edges) = build_graph_from_number(number_str);
     let filtered_graph: Graph<String, EdgeWeight, Directed> = if target_only {
@@ -117,6 +128,11 @@ fn print_number_in_reverse(number_str: &str, filename: &str, target_only: bool) 
     )
         .expect("Failed to write DOT file");
     println!("DOT file '{}' generated successfully.", filename);
+
+    if let Some(csv_filename) = csv_filename {
+        save_graph_to_csv_file(&filtered_graph, csv_filename)
+            .expect("Failed to write CSV file");
+    }
 }
 
 #[cfg(test)]
