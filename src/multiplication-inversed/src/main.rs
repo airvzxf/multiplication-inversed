@@ -22,6 +22,10 @@ struct Cli {
     /// The name for the output files
     #[arg(short, long, default_value = "factors")]
     name: String,
+
+    /// Only output the matched factors in the DOT file
+    #[arg(long)]
+    target_only: bool,
 }
 
 fn main() {
@@ -41,7 +45,7 @@ fn main() {
     let csv_file = format!("{}.csv", cli.name);
 
     println!("The number provided is: {}", number);
-    print_number_in_reverse(number_str, &dot_file);
+    print_number_in_reverse(number_str, &dot_file, cli.target_only);
 
     let factors = find_factors(number);
     let csv_content = generate_csv_content(number, &factors);
@@ -102,7 +106,7 @@ pub fn build_graph_from_number(
     (graph, success_path_nodes, success_path_edges)
 }
 
-fn print_number_in_reverse(number_str: &str, filename: &str) {
+fn print_number_in_reverse(number_str: &str, filename: &str, target_only: bool) {
     println!("\nBuilding graph for number: {}", number_str);
     let (graph, success_path_nodes, success_path_edges) = build_graph_from_number(number_str);
     save_graph_to_dot_file(
@@ -110,6 +114,7 @@ fn print_number_in_reverse(number_str: &str, filename: &str) {
         filename,
         &success_path_nodes,
         &success_path_edges,
+        target_only,
     )
     .expect("Failed to write DOT file");
     println!("DOT file '{}' generated successfully.", filename);

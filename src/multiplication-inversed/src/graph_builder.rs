@@ -134,10 +134,11 @@ pub fn save_graph_to_dot_file(
     filename: &str,
     success_nodes: &HashSet<NodeIndex>,
     success_edges: &HashSet<EdgeIndex>,
+    target_only: bool,
 ) -> std::io::Result<()> {
     let edge_styler = |_, edge: petgraph::graph::EdgeReference<EdgeWeight>| {
         let mut style = format!("label = \"{}\"", edge.weight());
-        if success_edges.contains(&edge.id()) {
+        if !target_only && success_edges.contains(&edge.id()) {
             style.push_str(", color=red, penwidth=2.0");
         }
         style
@@ -147,22 +148,53 @@ pub fn save_graph_to_dot_file(
         let (node_idx, node_weight) = node;
         let mut attrs = Vec::new();
         attrs.push(format!("label = \"{}\"", node_weight));
-        if success_nodes.contains(&node_idx) {
+        if !target_only && success_nodes.contains(&node_idx) {
             attrs.push("style=filled".to_string());
             attrs.push("fillcolor=lightblue".to_string());
             attrs.push("color=red".to_string());
+        } else if target_only {
+            attrs.push("style=filled".to_string());
+            attrs.push("fillcolor=lightblue".to_string());
         }
         attrs.join(", ")
     };
 
+    let filtered_graph_instance: Option<Graph<String, EdgeWeight, Directed>> = if target_only {
+        let mut filtered_graph = Graph::<String, EdgeWeight, Directed>::new();
+        let mut node_map = HashMap::new();
+
+        for node_idx in success_nodes.iter() {
+            let new_node_idx = filtered_graph.add_node(graph[*node_idx].clone());
+            node_map.insert(*node_idx, new_node_idx);
+        }
+
+        for edge_idx in success_edges.iter() {
+            if let Some(edge_ref) = graph.edge_weight(*edge_idx) {
+                let source = graph.edge_endpoints(*edge_idx).unwrap().0;
+                let target = graph.edge_endpoints(*edge_idx).unwrap().1;
+                if let (Some(&new_source), Some(&new_target)) = (node_map.get(&source), node_map.get(&target)) {
+                    filtered_graph.add_edge(new_source, new_target, *edge_ref);
+                }
+            }
+        }
+        Some(filtered_graph)
+    } else {
+        None
+    };
+
+    let graph_to_render = if let Some(ref fg) = filtered_graph_instance {
+        fg
+    } else {
+        graph
+    };
+
     let dot = petgraph::dot::Dot::with_attr_getters(
-        graph,
+        graph_to_render,
         &[], // No global graph attributes
         &edge_styler,
         &node_styler,
     );
-    let mut file = File::create(filename)?;
-    file.write_all(format!("{:?}", dot).as_bytes())?;
+    let mut file = File::create(filename)?;    file.write_all(format!("{:?}", dot).as_bytes())?;
     Ok(())
 }
 
