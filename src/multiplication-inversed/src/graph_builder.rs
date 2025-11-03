@@ -182,20 +182,8 @@ pub fn save_graph_to_dot_file(
         attrs.join(", ")
     };
 
-    let filtered_graph_instance: Option<Graph<String, EdgeWeight, Directed>> = if target_only {
-        Some(filter_success_graph(graph, success_nodes, success_edges))
-    } else {
-        None
-    };
-
-    let graph_to_render = if let Some(ref fg) = filtered_graph_instance {
-        fg
-    } else {
-        graph
-    };
-
     let dot = petgraph::dot::Dot::with_attr_getters(
-        graph_to_render,
+        graph,
         &[], // No global graph attributes
         &edge_styler,
         &node_styler,

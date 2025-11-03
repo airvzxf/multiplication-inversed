@@ -10,6 +10,7 @@ use graph_builder::{
 };
 use petgraph::Directed;
 use petgraph::graph::{EdgeIndex, Graph, NodeIndex};
+use crate::graph_builder::filter_success_graph;
 
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]
@@ -101,14 +102,20 @@ pub fn build_graph_from_number(
 fn print_number_in_reverse(number_str: &str, filename: &str, target_only: bool) {
     println!("\nBuilding graph for number: {}", number_str);
     let (graph, success_path_nodes, success_path_edges) = build_graph_from_number(number_str);
+    let filtered_graph: Graph<String, EdgeWeight, Directed> = if target_only {
+        filter_success_graph(&graph, &success_path_nodes, &success_path_edges)
+    } else {
+        graph
+    };
+
     save_graph_to_dot_file(
-        &graph,
+        &filtered_graph,
         filename,
         &success_path_nodes,
         &success_path_edges,
         target_only,
     )
-    .expect("Failed to write DOT file");
+        .expect("Failed to write DOT file");
     println!("DOT file '{}' generated successfully.", filename);
 }
 
