@@ -4,12 +4,10 @@ use petgraph::visit::EdgeRef;
 
 mod graph_builder;
 mod multiplication_logic;
-mod csv_generator;
 
 use graph_builder::{
     build_first_digit_graph, extend_graph_for_digit_level, save_graph_to_dot_file, EdgeWeight,
 };
-use csv_generator::{find_factors, generate_csv_content, write_csv_file};
 use petgraph::graph::{Graph, NodeIndex, EdgeIndex};
 use petgraph::Directed;
 
@@ -42,15 +40,9 @@ fn main() {
     };
 
     let dot_file = format!("{}.dot", cli.name);
-    let csv_file = format!("{}.csv", cli.name);
 
     println!("The number provided is: {}", number);
     print_number_in_reverse(number_str, &dot_file, cli.target_only);
-
-    let factors = find_factors(number);
-    let csv_content = generate_csv_content(number, &factors);
-    write_csv_file(&csv_file, &csv_content).expect("Failed to write CSV file");
-    println!("CSV file '{}' generated successfully.", &csv_file);
 }
 
 pub fn build_graph_from_number(
