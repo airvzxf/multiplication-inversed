@@ -80,11 +80,7 @@ pub fn extend_graph_for_digit_level(
         let mut pair_nodes = HashMap::new();
         let digit_node = graph.add_node(format!("Digit: {}", target_digit));
 
-        graph.add_edge(
-            *prev_pair_node,
-            digit_node,
-            EdgeWeight::Carry(*prev_carry),
-        );
+        graph.add_edge(*prev_pair_node, digit_node, EdgeWeight::Carry(*prev_carry));
 
         let pairs =
             multiplication_logic::find_multiplication_pairs_for_digit(target_digit, *prev_carry);
@@ -112,8 +108,7 @@ pub fn extend_graph_for_digit_level(
                     current_level_pair_nodes.push((pair_node, new_tens));
 
                     let full_product = *prev_carry as u64 + (a * b) as u64;
-                    let full_product_node =
-                        graph.add_node(format!("Product: {}", full_product));
+                    let full_product_node = graph.add_node(format!("Product: {}", full_product));
                     graph.add_edge(pair_node, full_product_node, EdgeWeight::NoLabel);
 
                     if is_last_digit {
@@ -127,6 +122,34 @@ pub fn extend_graph_for_digit_level(
     }
 
     (current_level_pair_nodes, successful_nodes)
+}
+
+pub fn filter_success_graph(
+    graph: &Graph<String, EdgeWeight, Directed>,
+    success_nodes: &HashSet<NodeIndex>,
+    success_edges: &HashSet<EdgeIndex>,
+) -> Graph<String, EdgeWeight, Directed> {
+    let mut filtered_graph = Graph::<String, EdgeWeight, Directed>::new();
+    let mut node_map = HashMap::new();
+
+    for node_idx in success_nodes.iter() {
+        let new_node_idx = filtered_graph.add_node(graph[*node_idx].clone());
+        node_map.insert(*node_idx, new_node_idx);
+    }
+
+    for edge_idx in success_edges.iter() {
+        if let Some(edge_ref) = graph.edge_weight(*edge_idx) {
+            let source = graph.edge_endpoints(*edge_idx).unwrap().0;
+            let target = graph.edge_endpoints(*edge_idx).unwrap().1;
+            if let (Some(&new_source), Some(&new_target)) =
+                (node_map.get(&source), node_map.get(&target))
+            {
+                filtered_graph.add_edge(new_source, new_target, *edge_ref);
+            }
+        }
+    }
+
+    filtered_graph
 }
 
 pub fn save_graph_to_dot_file(
@@ -160,24 +183,7 @@ pub fn save_graph_to_dot_file(
     };
 
     let filtered_graph_instance: Option<Graph<String, EdgeWeight, Directed>> = if target_only {
-        let mut filtered_graph = Graph::<String, EdgeWeight, Directed>::new();
-        let mut node_map = HashMap::new();
-
-        for node_idx in success_nodes.iter() {
-            let new_node_idx = filtered_graph.add_node(graph[*node_idx].clone());
-            node_map.insert(*node_idx, new_node_idx);
-        }
-
-        for edge_idx in success_edges.iter() {
-            if let Some(edge_ref) = graph.edge_weight(*edge_idx) {
-                let source = graph.edge_endpoints(*edge_idx).unwrap().0;
-                let target = graph.edge_endpoints(*edge_idx).unwrap().1;
-                if let (Some(&new_source), Some(&new_target)) = (node_map.get(&source), node_map.get(&target)) {
-                    filtered_graph.add_edge(new_source, new_target, *edge_ref);
-                }
-            }
-        }
-        Some(filtered_graph)
+        Some(filter_success_graph(graph, success_nodes, success_edges))
     } else {
         None
     };
@@ -194,7 +200,10 @@ pub fn save_graph_to_dot_file(
         &edge_styler,
         &node_styler,
     );
-    let mut file = File::create(filename)?;    file.write_all(format!("{:?}", dot).as_bytes())?;
+
+    let mut file = File::create(filename)?;
+    file.write_all(format!("{:?}", dot).as_bytes())?;
+
     Ok(())
 }
 
@@ -209,7 +218,10 @@ mod tests {
         assert_eq!(graph.edge_count(), 4);
         assert_eq!(successful_nodes.len(), 1);
 
-        let root_node = graph.externals(petgraph::Direction::Incoming).next().unwrap();
+        let root_node = graph
+            .externals(petgraph::Direction::Incoming)
+            .next()
+            .unwrap();
         assert_eq!(graph[root_node], "Digit: 3");
 
         let mut pair_node_labels = pair_nodes
