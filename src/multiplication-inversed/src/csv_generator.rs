@@ -26,9 +26,12 @@ fn reconstruct_factors(path: &[String]) -> Vec<(u64, u64)> {
     let mut results = HashSet::new();
     let mut initial_states = vec![];
 
-    // Initialize with the first multiplication
+    // Initialize with the first multiplication, considering both orders.
     if let Some((n1, n2)) = parse_multiplication(&path[0]) {
         initial_states.push((n1, n2));
+        if n1 != n2 {
+            initial_states.push((n2, n1));
+        }
     } else {
         return vec![]; // Invalid start of path
     }
@@ -63,37 +66,40 @@ fn reconstruct_factors(path: &[String]) -> Vec<(u64, u64)> {
 
             let mut found_path = false;
 
-            // Standard case
+            // Standard case: Check if a global factor matches the non-pivot from the previous step.
             if *global_multiplier == prev_non_pivot {
-                let new_multiplier_str = format!("{}{}", global_multiplier, new_digit);
+                let new_multiplier_str = format!("{}{}", new_digit, global_multiplier);
                 next_reconstructions
                     .push((new_multiplier_str.parse().unwrap(), *global_multiplicand));
                 found_path = true;
             }
             if *global_multiplicand == prev_non_pivot {
-                let new_multiplicand_str = format!("{}{}", global_multiplicand, new_digit);
+                let new_multiplicand_str = format!("{}{}", new_digit, global_multiplicand);
                 next_reconstructions
                     .push((*global_multiplier, new_multiplicand_str.parse().unwrap()));
                 found_path = true;
             }
 
-            // Ambiguity case (e.g., Path 13: prev_non_pivot is 2, global_multiplicand is 2)
-            // This can happen when the non-pivot is a single digit that matches a global factor.
+            // Ambiguity case: This can happen when the non-pivot is a single digit that matches a global factor,
+            // or when the logic needs to handle multi-digit factors.
             if !found_path || (prev_non_pivot == pivot) {
-                // Path A: Append to the factor that *is* the non-pivot
-                if *global_multiplicand == prev_non_pivot {
-                    let new_multiplicand_str = format!("{}{}", global_multiplicand, new_digit);
-                    next_reconstructions
-                        .push((*global_multiplier, new_multiplicand_str.parse().unwrap()));
-                }
-                // Path B: Append to the factor that *contains* the non-pivot's digit
+                // Check if prev_non_pivot is part of global_multiplier
                 if global_multiplier
                     .to_string()
                     .contains(&prev_non_pivot.to_string())
                 {
-                    let new_multiplier_str = format!("{}{}", global_multiplier, new_digit);
+                    let new_multiplier_str = format!("{}{}", new_digit, global_multiplier);
                     next_reconstructions
                         .push((new_multiplier_str.parse().unwrap(), *global_multiplicand));
+                }
+                // Check if prev_non_pivot is part of global_multiplicand
+                if global_multiplicand
+                    .to_string()
+                    .contains(&prev_non_pivot.to_string())
+                {
+                    let new_multiplicand_str = format!("{}{}", new_digit, global_multiplicand);
+                    next_reconstructions
+                        .push((*global_multiplier, new_multiplicand_str.parse().unwrap()));
                 }
             }
         }
