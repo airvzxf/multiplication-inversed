@@ -12,3 +12,11 @@ repos:
         language: system
         types: [rust] # This ensures the hook only runs for .rs files
         stages: [pre-commit]
+      - id: cargo-test
+        name: cargo test
+        description: Runs Rust unit tests and prevents commit if tests fail.
+        entry: cargo test --manifest-path src/multiplication-inversed/Cargo.toml
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
