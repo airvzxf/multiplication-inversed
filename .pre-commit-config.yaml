@@ -1,0 +1,14 @@
+# See https://pre-commit.com for more information
+# See https://pre-commit.com/hooks.html for more hooks
+repos:
+  - repo: local
+    hooks:
+      - id: cargo-fmt-staged
+        name: cargo fmt (staged files)
+        description: Formats staged Rust files using 'cargo fmt' and re-stages them.
+        # The framework passes the filenames to the end of this command.
+        # "$@" is a placeholder for the list of staged files.
+        entry: bash -c 'cargo fmt --manifest-path src/multiplication-inversed/Cargo.toml -- "$@" && git add "$@"' --
+        language: system
+        types: [rust] # This ensures the hook only runs for .rs files
+        stages: [pre-commit]
