@@ -4,8 +4,6 @@ use petgraph::graph::{EdgeIndex, Graph, NodeIndex};
 use petgraph::visit::EdgeRef;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::fs::File;
-use std::io::Write;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EdgeWeight {
@@ -131,54 +129,69 @@ pub fn filter_success_graph(
     filtered_graph
 }
 
-pub fn save_graph_to_dot_file(
-    graph: &Graph<String, EdgeWeight, Directed>,
-    filename: &str,
-    success_nodes: &HashSet<NodeIndex>,
-    success_edges: &HashSet<EdgeIndex>,
-    target_only: bool,
-) -> std::io::Result<()> {
-    let edge_styler = |_, edge: petgraph::graph::EdgeReference<EdgeWeight>| {
-        let mut style = format!("label = \"{}\"", edge.weight());
-        if !target_only && success_edges.contains(&edge.id()) {
-            style.push_str(", color=red, penwidth=2.0");
-        }
-        style
+pub fn build_graph_from_number(
+    number_str: &str,
+) -> (
+    Graph<String, EdgeWeight, Directed>,
+    HashSet<NodeIndex>,
+    HashSet<EdgeIndex>,
+) {
+    let mut chars_iter: std::iter::Peekable<std::iter::Rev<std::str::Chars>> =
+        number_str.chars().rev().peekable();
+    let mut successful_nodes: Vec<NodeIndex> = Vec::new();
+    let mut graph = Graph::<String, EdgeWeight, Directed>::new();
+
+    let mut previous_level_nodes: Vec<(NodeIndex, u8)> = if let Some(c) = chars_iter.next() {
+        let digit: u8 = c.to_digit(10).unwrap() as u8;
+        let root_node: NodeIndex = graph.add_node(format!("Digit: {}", digit));
+        let initial_level: Vec<(NodeIndex, u8)> = vec![(root_node, 0)];
+        let is_last_digit: bool = chars_iter.peek().is_none();
+
+        let (next_level_nodes, new_successful_nodes) =
+            process_digit_level(&mut graph, digit, &initial_level, is_last_digit);
+        successful_nodes.extend(new_successful_nodes);
+        next_level_nodes
+    } else {
+        return (Graph::new(), HashSet::new(), HashSet::new());
     };
 
-    let node_styler = |_, node: (NodeIndex, &String)| {
-        let (node_idx, node_weight) = node;
-        let mut attrs = Vec::new();
-        attrs.push(format!("label = \"{}\"", node_weight));
-        if !target_only && success_nodes.contains(&node_idx) {
-            attrs.push("style=filled".to_string());
-            attrs.push("fillcolor=lightblue".to_string());
-            attrs.push("color=red".to_string());
-        } else if target_only {
-            attrs.push("style=filled".to_string());
-            attrs.push("fillcolor=lightblue".to_string());
+    while let Some(c) = chars_iter.next() {
+        let target_digit: u8 = c.to_digit(10).unwrap() as u8;
+        let is_last_digit: bool = chars_iter.peek().is_none();
+        let (next_level_nodes, new_successful_nodes): (Vec<(NodeIndex, u8)>, Vec<NodeIndex>) =
+            process_digit_level(
+                &mut graph,
+                target_digit,
+                &previous_level_nodes,
+                is_last_digit,
+            );
+        previous_level_nodes = next_level_nodes;
+        successful_nodes.extend(new_successful_nodes);
+    }
+
+    let mut success_path_nodes: HashSet<NodeIndex> = HashSet::new();
+    let mut success_path_edges: HashSet<EdgeIndex> = HashSet::new();
+
+    for node in successful_nodes {
+        let mut q: std::collections::VecDeque<NodeIndex> = std::collections::VecDeque::new();
+        q.push_back(node);
+        success_path_nodes.insert(node);
+
+        while let Some(curr) = q.pop_front() {
+            for edge in graph.edges_directed(curr, petgraph::Direction::Incoming) {
+                if success_path_nodes.insert(edge.source()) {
+                    q.push_back(edge.source());
+                }
+                success_path_edges.insert(edge.id());
+            }
         }
-        attrs.join(", ")
-    };
-
-    let dot: petgraph::dot::Dot<_> = petgraph::dot::Dot::with_attr_getters(
-        graph,
-        &[], // No global graph attributes
-        &edge_styler,
-        &node_styler,
-    );
-
-    let mut file: File = File::create(filename)?;
-    file.write_all(format!("{:?}", dot).as_bytes())?;
-
-    Ok(())
+    }
+    (graph, success_path_nodes, success_path_edges)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
-    use std::path::Path;
 
     #[test]
     fn test_process_digit_level_initial_call() {
@@ -278,24 +291,5 @@ mod tests {
             assert!(filtered_graph.node_weights().any(|w| w == &graph[node]));
         }
         assert!(!filtered_graph.node_weights().any(|w| w == &graph[n4]));
-    }
-
-    #[test]
-    fn test_save_graph_to_dot_file() {
-        let mut graph = Graph::<String, EdgeWeight, Directed>::new();
-        let n1 = graph.add_node("Start".to_string());
-        let n2 = graph.add_node("End".to_string());
-        graph.add_edge(n1, n2, EdgeWeight::NoLabel);
-        let success_nodes: HashSet<NodeIndex> = [n1, n2].iter().cloned().collect();
-        let success_edges: HashSet<EdgeIndex> =
-            [graph.find_edge(n1, n2).unwrap()].iter().cloned().collect();
-        let filename = "test_output.dot";
-        let result =
-            save_graph_to_dot_file(&graph, filename, &success_nodes, &success_edges, false);
-        assert!(result.is_ok());
-        assert!(Path::new(filename).exists());
-
-        // Clean up the generated file
-        fs::remove_file(filename).unwrap();
     }
 }

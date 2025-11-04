@@ -1,17 +1,16 @@
 use clap::Parser;
-use petgraph::visit::EdgeRef;
-use std::collections::HashSet;
 
 mod csv_generator;
+mod dot_generator;
 mod factor_reconstruction;
 mod graph_builder;
 mod multiplication_logic;
 
 use crate::csv_generator::save_graph_to_csv_file;
-use crate::graph_builder::filter_success_graph;
-use graph_builder::{EdgeWeight, process_digit_level, save_graph_to_dot_file};
+use crate::dot_generator::save_graph_to_dot_file;
+use crate::graph_builder::{EdgeWeight, build_graph_from_number, filter_success_graph};
 use petgraph::Directed;
-use petgraph::graph::{EdgeIndex, Graph, NodeIndex};
+use petgraph::graph::Graph;
 
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]
@@ -56,66 +55,6 @@ fn main() {
     print_number_in_reverse(number_str, &dot_file, cli.target_only, csv_file.as_deref());
 }
 
-pub fn build_graph_from_number(
-    number_str: &str,
-) -> (
-    Graph<String, EdgeWeight, Directed>,
-    HashSet<NodeIndex>,
-    HashSet<EdgeIndex>,
-) {
-    let mut chars_iter: std::iter::Peekable<std::iter::Rev<std::str::Chars>> =
-        number_str.chars().rev().peekable();
-    let mut successful_nodes: Vec<NodeIndex> = Vec::new();
-    let mut graph = Graph::<String, EdgeWeight, Directed>::new();
-
-    let mut previous_level_nodes: Vec<(NodeIndex, u8)> = if let Some(c) = chars_iter.next() {
-        let digit: u8 = c.to_digit(10).unwrap() as u8;
-        let root_node: NodeIndex = graph.add_node(format!("Digit: {}", digit));
-        let initial_level: Vec<(NodeIndex, u8)> = vec![(root_node, 0)];
-        let is_last_digit: bool = chars_iter.peek().is_none();
-
-        let (next_level_nodes, new_successful_nodes) =
-            process_digit_level(&mut graph, digit, &initial_level, is_last_digit);
-        successful_nodes.extend(new_successful_nodes);
-        next_level_nodes
-    } else {
-        return (Graph::new(), HashSet::new(), HashSet::new());
-    };
-
-    while let Some(c) = chars_iter.next() {
-        let target_digit: u8 = c.to_digit(10).unwrap() as u8;
-        let is_last_digit: bool = chars_iter.peek().is_none();
-        let (next_level_nodes, new_successful_nodes): (Vec<(NodeIndex, u8)>, Vec<NodeIndex>) =
-            process_digit_level(
-                &mut graph,
-                target_digit,
-                &previous_level_nodes,
-                is_last_digit,
-            );
-        previous_level_nodes = next_level_nodes;
-        successful_nodes.extend(new_successful_nodes);
-    }
-
-    let mut success_path_nodes: HashSet<NodeIndex> = HashSet::new();
-    let mut success_path_edges: HashSet<EdgeIndex> = HashSet::new();
-
-    for node in successful_nodes {
-        let mut q: std::collections::VecDeque<NodeIndex> = std::collections::VecDeque::new();
-        q.push_back(node);
-        success_path_nodes.insert(node);
-
-        while let Some(curr) = q.pop_front() {
-            for edge in graph.edges_directed(curr, petgraph::Direction::Incoming) {
-                if success_path_nodes.insert(edge.source()) {
-                    q.push_back(edge.source());
-                }
-                success_path_edges.insert(edge.id());
-            }
-        }
-    }
-    (graph, success_path_nodes, success_path_edges)
-}
-
 fn print_number_in_reverse(
     number_str: &str,
     filename: &str,
@@ -148,6 +87,9 @@ fn print_number_in_reverse(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::graph_builder::build_graph_from_number;
+    use petgraph::visit::EdgeRef;
+    use std::collections::HashSet;
 
     #[test]
     fn test_build_graph_from_number_single_digit() {
