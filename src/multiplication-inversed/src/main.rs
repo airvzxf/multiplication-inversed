@@ -7,9 +7,7 @@ mod multiplication_logic;
 mod csv_generator;
 
 use crate::csv_generator::save_graph_to_csv_file;
-use graph_builder::{
-    EdgeWeight, build_first_digit_graph, extend_graph_for_digit_level, save_graph_to_dot_file,
-};
+use graph_builder::{EdgeWeight, process_digit_level, save_graph_to_dot_file};
 use petgraph::Directed;
 use petgraph::graph::{EdgeIndex, Graph, NodeIndex};
 use crate::graph_builder::filter_success_graph;
@@ -66,13 +64,18 @@ pub fn build_graph_from_number(
 ) {
     let mut chars_iter = number_str.chars().rev().peekable();
     let mut successful_nodes = Vec::new();
+    let mut graph = Graph::<String, EdgeWeight, Directed>::new();
 
-    let (mut graph, mut previous_level_pair_nodes) = if let Some(c) = chars_iter.next() {
-        let digit = c.to_digit(10).unwrap() as u64;
+    let mut previous_level_nodes = if let Some(c) = chars_iter.next() {
+        let digit = c.to_digit(10).unwrap() as u8;
+        let root_node = graph.add_node(format!("Digit: {}", digit));
+        let initial_level = vec![(root_node, 0)];
         let is_last_digit = chars_iter.peek().is_none();
-        let (g, p, s) = build_first_digit_graph(digit, is_last_digit);
-        successful_nodes.extend(s);
-        (g, p)
+
+        let (next_level_nodes, new_successful_nodes) =
+            process_digit_level(&mut graph, digit, &initial_level, is_last_digit);
+        successful_nodes.extend(new_successful_nodes);
+        next_level_nodes
     } else {
         return (Graph::new(), HashSet::new(), HashSet::new());
     };
@@ -80,13 +83,13 @@ pub fn build_graph_from_number(
     while let Some(c) = chars_iter.next() {
         let target_digit = c.to_digit(10).unwrap() as u8;
         let is_last_digit = chars_iter.peek().is_none();
-        let (next_level_nodes, new_successful_nodes) = extend_graph_for_digit_level(
+        let (next_level_nodes, new_successful_nodes) = process_digit_level(
             &mut graph,
             target_digit,
-            &previous_level_pair_nodes,
+            &previous_level_nodes,
             is_last_digit,
         );
-        previous_level_pair_nodes = next_level_nodes;
+        previous_level_nodes = next_level_nodes;
         successful_nodes.extend(new_successful_nodes);
     }
 

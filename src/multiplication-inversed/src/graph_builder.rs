@@ -22,98 +22,82 @@ impl fmt::Display for EdgeWeight {
     }
 }
 
-pub fn build_first_digit_graph(
-    last_digit: u64,
-    is_last_digit: bool,
-) -> (
-    Graph<String, EdgeWeight, Directed>,
-    Vec<(NodeIndex, u8)>,
-    Vec<NodeIndex>,
-) {
-    let mut graph = Graph::<String, EdgeWeight, Directed>::new();
-    let mut pair_nodes = HashMap::new();
-    let mut added_root_edges = HashSet::new();
-    let mut current_level_pair_nodes = Vec::new();
-    let mut successful_nodes = Vec::new();
-
-    let root_node = graph.add_node(format!("Digit: {}", last_digit));
-
-    let pairs = multiplication_logic::find_inverse_multiplication_pairs(last_digit);
-
-    for (a, b, tens, units) in pairs {
-        let (x, y) = if a < b { (a, b) } else { (b, a) };
-        let pair_label = format!("{} * {}", x, y);
-
-        let pair_node = *pair_nodes
-            .entry(pair_label.clone())
-            .or_insert_with(|| graph.add_node(pair_label));
-
-        if added_root_edges.insert((root_node, pair_node, tens)) {
-            graph.add_edge(root_node, pair_node, EdgeWeight::NoLabel);
-            current_level_pair_nodes.push((pair_node, tens));
-
-            let full_product = (a * b) as u64;
-            let full_product_node = graph.add_node(format!("Product: {}", full_product));
-            graph.add_edge(pair_node, full_product_node, EdgeWeight::NoLabel);
-
-            if is_last_digit {
-                if tens == 0 && units as u64 == last_digit {
-                    successful_nodes.push(full_product_node);
-                }
-            }
-        }
-    }
-
-    (graph, current_level_pair_nodes, successful_nodes)
-}
-
-pub fn extend_graph_for_digit_level(
+pub fn process_digit_level(
     graph: &mut Graph<String, EdgeWeight, Directed>,
     target_digit: u8,
-    previous_level_pair_nodes: &[(NodeIndex, u8)],
+    previous_level_nodes: &[(NodeIndex, u8)],
     is_last_digit: bool,
 ) -> (Vec<(NodeIndex, u8)>, Vec<NodeIndex>) {
     let mut current_level_pair_nodes = Vec::new();
     let mut successful_nodes = Vec::new();
 
-    for (prev_pair_node, prev_carry) in previous_level_pair_nodes {
-        let mut pair_nodes = HashMap::new();
-        let digit_node = graph.add_node(format!("Digit: {}", target_digit));
+    for (prev_node, prev_carry) in previous_level_nodes {
+        let mut pair_nodes_cache = HashMap::new(); // Cache for newly created pair nodes in this level
+        let is_initial_call = graph[*prev_node].starts_with("Digit:");
 
-        graph.add_edge(*prev_pair_node, digit_node, EdgeWeight::Carry(*prev_carry));
+        let source_node_for_pairs = if is_initial_call {
+            *prev_node
+        } else {
+            let digit_node = graph.add_node(format!("Digit: {}", target_digit));
+            graph.add_edge(*prev_node, digit_node, EdgeWeight::Carry(*prev_carry));
+            digit_node
+        };
 
-        let pairs =
-            multiplication_logic::find_multiplication_pairs_for_digit(target_digit, *prev_carry);
+        let pairs = if is_initial_call {
+            multiplication_logic::find_inverse_multiplication_pairs(target_digit as u64)
+        } else {
+            multiplication_logic::find_multiplication_pairs_for_digit(target_digit, *prev_carry)
+        };
 
-        let prev_pair_label = graph.node_weight(*prev_pair_node).unwrap().clone();
-        let prev_factors: Vec<u8> = prev_pair_label
-            .split(" * ")
-            .map(|s| s.parse::<u8>().unwrap())
-            .collect();
-        let prev_factor1 = prev_factors[0];
-        let prev_factor2 = prev_factors[1];
+        // For subsequent levels, we need to filter pairs based on previous factors
+        let prev_factors: Option<Vec<u8>> = if is_initial_call {
+            None
+        } else {
+            let prev_pair_label = graph.node_weight(*prev_node).unwrap().clone();
+            Some(
+                prev_pair_label
+                    .split(" * ")
+                    .map(|s| s.parse::<u8>().unwrap())
+                    .collect(),
+            )
+        };
 
         let mut processed_pairs = HashSet::new();
-        for (a, b, new_tens, _new_units) in pairs {
-            if a == prev_factor1 || a == prev_factor2 || b == prev_factor1 || b == prev_factor2 {
+        for (a, b, new_tens, new_units) in pairs {
+            let should_process = if let Some(ref factors) = prev_factors {
+                a == factors[0] || a == factors[1] || b == factors[0] || b == factors[1]
+            } else {
+                true // Always process for the initial call
+            };
+
+            if should_process {
                 let (x, y) = if a < b { (a, b) } else { (b, a) };
                 if processed_pairs.insert((x, y)) {
                     let pair_label = format!("{} * {}", x, y);
 
-                    let pair_node = *pair_nodes
+                    let pair_node = *pair_nodes_cache
                         .entry(pair_label.clone())
                         .or_insert_with(|| graph.add_node(pair_label));
 
-                    graph.add_edge(digit_node, pair_node, EdgeWeight::Carry(*prev_carry));
+                    // Connect the source node (either root or the new digit node) to the pair node.
+                    graph.add_edge(source_node_for_pairs, pair_node, EdgeWeight::NoLabel);
+
                     current_level_pair_nodes.push((pair_node, new_tens));
 
+                    // Add product node for clarity
                     let full_product = *prev_carry as u64 + (a * b) as u64;
-                    let full_product_node = graph.add_node(format!("Product: {}", full_product));
-                    graph.add_edge(pair_node, full_product_node, EdgeWeight::NoLabel);
+                    let product_node = graph.add_node(format!("Product: {}", full_product));
+                    graph.add_edge(pair_node, product_node, EdgeWeight::NoLabel);
 
                     if is_last_digit {
-                        if new_tens == 0 && full_product == target_digit as u64 {
-                            successful_nodes.push(full_product_node);
+                        if is_initial_call {
+                            if new_tens == 0 && new_units as u8 == target_digit {
+                                successful_nodes.push(product_node);
+                            }
+                        } else {
+                            if new_tens == 0 && full_product == target_digit as u64 {
+                                successful_nodes.push(product_node);
+                            }
                         }
                     }
                 }
@@ -200,17 +184,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_build_first_digit_graph_structure() {
-        let (graph, pair_nodes, successful_nodes) = build_first_digit_graph(3, true);
+    fn test_process_digit_level_initial_call() {
+        let mut graph = Graph::<String, EdgeWeight, Directed>::new();
+        let root_node = graph.add_node("Digit: 3".to_string());
+        let initial_level = vec![(root_node, 0)];
+
+        let (pair_nodes, successful_nodes) =
+            process_digit_level(&mut graph, 3, &initial_level, true);
+
+        // The root, 2 pair nodes, 2 product nodes
         assert_eq!(graph.node_count(), 5);
         assert_eq!(graph.edge_count(), 4);
         assert_eq!(successful_nodes.len(), 1);
-
-        let root_node = graph
-            .externals(petgraph::Direction::Incoming)
-            .next()
-            .unwrap();
-        assert_eq!(graph[root_node], "Digit: 3");
 
         let mut pair_node_labels = pair_nodes
             .iter()
@@ -221,10 +206,17 @@ mod tests {
     }
 
     #[test]
-    fn test_extend_graph_for_digit_level_structure() {
-        let (mut graph, pair_nodes, _) = build_first_digit_graph(3, false);
+    fn test_process_digit_level_subsequent_call() {
+        let mut graph = Graph::<String, EdgeWeight, Directed>::new();
+        let root_node = graph.add_node("Digit: 3".to_string());
+        let initial_level = vec![(root_node, 0)];
+
+        // First level call
+        let (pair_nodes, _) = process_digit_level(&mut graph, 3, &initial_level, false);
+
+        // Second level call
         let (new_pair_nodes, successful_nodes) =
-            extend_graph_for_digit_level(&mut graph, 2, &pair_nodes, true);
+            process_digit_level(&mut graph, 2, &pair_nodes, true);
         assert_eq!(successful_nodes.len(), 1);
 
         let mut new_pair_node_labels = new_pair_nodes
