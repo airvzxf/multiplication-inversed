@@ -89,7 +89,7 @@ pub fn process_digit_level(
 
                     if is_last_digit {
                         if is_initial_call {
-                            if new_tens == 0 && new_units as u8 == target_digit {
+                            if new_tens == 0 && new_units == target_digit {
                                 successful_nodes.push(product_node);
                             }
                         } else {
@@ -180,6 +180,8 @@ pub fn save_graph_to_dot_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::path::Path;
 
     #[test]
     fn test_process_digit_level_initial_call() {
@@ -190,10 +192,10 @@ mod tests {
         let (pair_nodes, successful_nodes) =
             process_digit_level(&mut graph, 3, &initial_level, true);
 
-        // The root, 2 pair nodes, 2 product nodes
-        assert_eq!(graph.node_count(), 9);
-        assert_eq!(graph.edge_count(), 8);
-        assert_eq!(successful_nodes.len(), 2);
+        // Assertions for graph structure and successful nodes
+        assert_eq!(graph.node_count(), 9); // Root, 4 pair nodes, 4 product nodes
+        assert_eq!(graph.edge_count(), 8); // 4 edges from root to pairs, 4 from pairs to products
+        assert_eq!(successful_nodes.len(), 2); // (1,3) and (3,1) for target 3
 
         let mut pair_node_labels = pair_nodes
             .iter()
@@ -212,10 +214,10 @@ mod tests {
         // First level call
         let (pair_nodes, _) = process_digit_level(&mut graph, 3, &initial_level, false);
 
-        // Second level call
+        // Second level call for target digit 2
         let (new_pair_nodes, successful_nodes) =
             process_digit_level(&mut graph, 2, &pair_nodes, true);
-        assert_eq!(successful_nodes.len(), 4);
+        assert_eq!(successful_nodes.len(), 4); // Expected successful nodes for target 2
 
         let mut new_pair_node_labels = new_pair_nodes
             .iter()
@@ -229,5 +231,74 @@ mod tests {
                 "1 * 2", "2 * 1", "3 * 4", "4 * 3", "4 * 9", "7 * 8", "8 * 7", "9 * 4"
             ]
         );
+    }
+
+    #[test]
+    fn test_process_digit_level_no_factors() {
+        let mut graph = Graph::<String, EdgeWeight, Directed>::new();
+        let root_node = graph.add_node("Digit: 7".to_string());
+        let initial_level = vec![(root_node, 0)];
+
+        let (pair_nodes, successful_nodes) =
+            process_digit_level(&mut graph, 7, &initial_level, true);
+        // For a prime number like 7, there should be no single-digit factors other than 1*7 and 7*1
+        // The current logic for `find_inverse_multiplication_pairs` will return (1,7), (7,1), (3,9), (9,3)
+        // and (7,1) for target 7. So, we expect nodes for these pairs.
+        assert_eq!(graph.node_count(), 9); // Root, 4 pair nodes, 4 product nodes
+        assert_eq!(graph.edge_count(), 8); // 4 edges from root to pairs, 4 from pairs to products
+        assert_eq!(successful_nodes.len(), 2); // (1,7) and (7,1) for target 7
+
+        let mut pair_node_labels = pair_nodes
+            .iter()
+            .map(|(idx, _)| graph[*idx].clone())
+            .collect::<Vec<_>>();
+        pair_node_labels.sort();
+        assert_eq!(pair_node_labels, vec!["1 * 7", "3 * 9", "7 * 1", "9 * 3"]);
+    }
+
+    #[test]
+    fn test_filter_success_graph() {
+        let mut graph = Graph::<String, EdgeWeight, Directed>::new();
+        let n1 = graph.add_node("A".to_string());
+        let n2 = graph.add_node("B".to_string());
+        let n3 = graph.add_node("C".to_string());
+        let n4 = graph.add_node("D".to_string());
+
+        let e1 = graph.add_edge(n1, n2, EdgeWeight::NoLabel);
+        let e2 = graph.add_edge(n2, n3, EdgeWeight::Carry(1));
+        graph.add_edge(n3, n4, EdgeWeight::NoLabel); // This edge is not part of success edges
+
+        let success_nodes: HashSet<NodeIndex> = [n1, n2, n3].iter().cloned().collect();
+        let success_edges: HashSet<EdgeIndex> = [e1, e2].iter().cloned().collect();
+
+        let filtered_graph = filter_success_graph(&graph, &success_nodes, &success_edges);
+
+        assert_eq!(filtered_graph.node_count(), 3);
+        assert_eq!(filtered_graph.edge_count(), 2);
+
+        // Check that only success nodes are in the filtered graph
+        for node in success_nodes {
+            assert!(filtered_graph.node_weights().any(|w| w == &graph[node]));
+        }
+        assert!(!filtered_graph.node_weights().any(|w| w == &graph[n4]));
+    }
+
+    #[test]
+    fn test_save_graph_to_dot_file() {
+        let mut graph = Graph::<String, EdgeWeight, Directed>::new();
+        let n1 = graph.add_node("Start".to_string());
+        let n2 = graph.add_node("End".to_string());
+        graph.add_edge(n1, n2, EdgeWeight::NoLabel);
+        let success_nodes: HashSet<NodeIndex> = [n1, n2].iter().cloned().collect();
+        let success_edges: HashSet<EdgeIndex> =
+            [graph.find_edge(n1, n2).unwrap()].iter().cloned().collect();
+        let filename = "test_output.dot";
+        let result =
+            save_graph_to_dot_file(&graph, filename, &success_nodes, &success_edges, false);
+        assert!(result.is_ok());
+        assert!(Path::new(filename).exists());
+
+        // Clean up the generated file
+        fs::remove_file(filename).unwrap();
     }
 }
