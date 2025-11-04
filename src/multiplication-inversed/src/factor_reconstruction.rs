@@ -5,8 +5,8 @@ use std::str::FromStr;
 pub fn parse_multiplication(s: &str) -> Option<(u64, u64)> {
     let parts: Vec<&str> = s.split('*').map(|s| s.trim()).collect();
     if parts.len() == 2 {
-        let n1 = u64::from_str(parts[0]).ok()?;
-        let n2 = u64::from_str(parts[1]).ok()?;
+        let n1: u64 = u64::from_str(parts[0]).ok()?;
+        let n2: u64 = u64::from_str(parts[1]).ok()?;
         Some((n1, n2))
     } else {
         None
@@ -20,8 +20,8 @@ pub fn reconstruct_factors(path: &[String]) -> Vec<(u64, u64)> {
         return vec![];
     }
 
-    let mut results = HashSet::new();
-    let mut initial_states = vec![];
+    let mut results: HashSet<(u64, u64)> = HashSet::new();
+    let mut initial_states: Vec<(u64, u64)> = vec![];
 
     // Initialize with the first multiplication, considering both orders.
     if let Some((n1, n2)) = parse_multiplication(&path[0]) {
@@ -35,16 +35,16 @@ pub fn reconstruct_factors(path: &[String]) -> Vec<(u64, u64)> {
 
     // This list will hold all ongoing reconstructions.
     // It starts with the initial state and can grow if ambiguity is found.
-    let mut reconstructions = initial_states;
+    let mut reconstructions: Vec<(u64, u64)> = initial_states;
 
     for i in 1..path.len() {
-        let prev_multiplication = parse_multiplication(&path[i - 1]).unwrap();
-        let curr_multiplication = parse_multiplication(&path[i]).unwrap();
+        let prev_multiplication: (u64, u64) = parse_multiplication(&path[i - 1]).unwrap();
+        let curr_multiplication: (u64, u64) = parse_multiplication(&path[i]).unwrap();
 
-        let mut next_reconstructions = vec![];
+        let mut next_reconstructions: Vec<(u64, u64)> = vec![];
 
         for (global_multiplier, global_multiplicand) in &reconstructions {
-            let pivot = if prev_multiplication.0 == curr_multiplication.0
+            let pivot: u64 = if prev_multiplication.0 == curr_multiplication.0
                 || prev_multiplication.0 == curr_multiplication.1
             {
                 prev_multiplication.0
@@ -52,28 +52,28 @@ pub fn reconstruct_factors(path: &[String]) -> Vec<(u64, u64)> {
                 prev_multiplication.1
             };
 
-            let prev_non_pivot = if prev_multiplication.0 == pivot {
+            let prev_non_pivot: u64 = if prev_multiplication.0 == pivot {
                 prev_multiplication.1
             } else {
                 prev_multiplication.0
             };
-            let new_digit = if curr_multiplication.0 == pivot {
+            let new_digit: u64 = if curr_multiplication.0 == pivot {
                 curr_multiplication.1
             } else {
                 curr_multiplication.0
             };
 
-            let mut found_path = false;
+            let mut found_path: bool = false;
 
             // Standard case: Check if a global factor matches the non-pivot from the previous step.
             if *global_multiplier == prev_non_pivot {
-                let new_multiplier_str = format!("{}{}", new_digit, global_multiplier);
+                let new_multiplier_str: String = format!("{}{}", new_digit, global_multiplier);
                 next_reconstructions
                     .push((new_multiplier_str.parse().unwrap(), *global_multiplicand));
                 found_path = true;
             }
             if *global_multiplicand == prev_non_pivot {
-                let new_multiplicand_str = format!("{}{}", new_digit, global_multiplicand);
+                let new_multiplicand_str: String = format!("{}{}", new_digit, global_multiplicand);
                 next_reconstructions
                     .push((*global_multiplier, new_multiplicand_str.parse().unwrap()));
                 found_path = true;
@@ -87,7 +87,7 @@ pub fn reconstruct_factors(path: &[String]) -> Vec<(u64, u64)> {
                     .to_string()
                     .contains(&prev_non_pivot.to_string())
                 {
-                    let new_multiplier_str = format!("{}{}", new_digit, global_multiplier);
+                    let new_multiplier_str: String = format!("{}{}", new_digit, global_multiplier);
                     next_reconstructions
                         .push((new_multiplier_str.parse().unwrap(), *global_multiplicand));
                 }
@@ -96,7 +96,8 @@ pub fn reconstruct_factors(path: &[String]) -> Vec<(u64, u64)> {
                     .to_string()
                     .contains(&prev_non_pivot.to_string())
                 {
-                    let new_multiplicand_str = format!("{}{}", new_digit, global_multiplicand);
+                    let new_multiplicand_str: String =
+                        format!("{}{}", new_digit, global_multiplicand);
                     next_reconstructions
                         .push((*global_multiplier, new_multiplicand_str.parse().unwrap()));
                 }

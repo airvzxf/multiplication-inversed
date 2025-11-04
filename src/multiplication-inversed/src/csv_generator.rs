@@ -13,7 +13,7 @@ pub fn save_graph_to_csv_file(
     for node_index in _graph.node_indices() {
         if _graph[node_index].starts_with("Product:") {
             let mut current_path_indices: Vec<NodeIndex> = Vec::new();
-            let mut current_node = node_index;
+            let mut current_node: NodeIndex = node_index;
 
             // Traverse backwards from the "Product" node to the root.
             loop {
@@ -46,16 +46,17 @@ pub fn save_graph_to_csv_file(
     multiplication_paths.sort();
     multiplication_paths.dedup();
 
-    let mut final_factors = HashSet::new();
+    let mut final_factors: HashSet<(u64, u64)> = HashSet::new();
     for path in multiplication_paths {
-        let reconstructed = crate::factor_reconstruction::reconstruct_factors(&path);
+        let reconstructed: Vec<(u64, u64)> =
+            crate::factor_reconstruction::reconstruct_factors(&path);
         final_factors.extend(reconstructed);
     }
 
-    let mut sorted_factors: Vec<_> = final_factors.into_iter().collect();
+    let mut sorted_factors: Vec<(u64, u64)> = final_factors.into_iter().collect();
     sorted_factors.sort();
 
-    let mut wtr = csv::Writer::from_path(csv_filename)
+    let mut wtr: csv::Writer<std::fs::File> = csv::Writer::from_path(csv_filename)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
 
     wtr.write_record(&["Multiplier", "Multiplicand", "Product"])
@@ -65,7 +66,7 @@ pub fn save_graph_to_csv_file(
         println!("No factors found to write to CSV.");
     } else {
         for (factor1, factor2) in sorted_factors {
-            let product = factor1 * factor2;
+            let product: u64 = factor1 * factor2;
             wtr.write_record(&[
                 factor1.to_string(),
                 factor2.to_string(),

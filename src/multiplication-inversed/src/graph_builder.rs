@@ -28,22 +28,22 @@ pub fn process_digit_level(
     previous_level_nodes: &[(NodeIndex, u8)],
     is_last_digit: bool,
 ) -> (Vec<(NodeIndex, u8)>, Vec<NodeIndex>) {
-    let mut current_level_pair_nodes = Vec::new();
-    let mut successful_nodes = Vec::new();
+    let mut current_level_pair_nodes: Vec<(NodeIndex, u8)> = Vec::new();
+    let mut successful_nodes: Vec<NodeIndex> = Vec::new();
 
     for (prev_node, prev_carry) in previous_level_nodes {
-        let mut pair_nodes_cache = HashMap::new(); // Cache for newly created pair nodes in this level
-        let is_initial_call = graph[*prev_node].starts_with("Digit:");
+        let mut pair_nodes_cache: HashMap<String, NodeIndex> = HashMap::new(); // Cache for newly created pair nodes in this level
+        let is_initial_call: bool = graph[*prev_node].starts_with("Digit:");
 
-        let source_node_for_pairs = if is_initial_call {
+        let source_node_for_pairs: NodeIndex = if is_initial_call {
             *prev_node
         } else {
-            let digit_node = graph.add_node(format!("Digit: {}", target_digit));
+            let digit_node: NodeIndex = graph.add_node(format!("Digit: {}", target_digit));
             graph.add_edge(*prev_node, digit_node, EdgeWeight::Carry(*prev_carry));
             digit_node
         };
 
-        let pairs = if is_initial_call {
+        let pairs: Vec<(u8, u8, u8, u8)> = if is_initial_call {
             multiplication_logic::find_inverse_multiplication_pairs(target_digit as u64)
         } else {
             multiplication_logic::find_multiplication_pairs_for_digit(target_digit, *prev_carry)
@@ -53,7 +53,7 @@ pub fn process_digit_level(
         let prev_factors: Option<Vec<u8>> = if is_initial_call {
             None
         } else {
-            let prev_pair_label = graph.node_weight(*prev_node).unwrap().clone();
+            let prev_pair_label: String = graph.node_weight(*prev_node).unwrap().clone();
             Some(
                 prev_pair_label
                     .split(" * ")
@@ -62,9 +62,9 @@ pub fn process_digit_level(
             )
         };
 
-        let mut processed_pairs = HashSet::new();
+        let mut processed_pairs: HashSet<(u8, u8)> = HashSet::new();
         for (a, b, new_tens, new_units) in pairs {
-            let should_process = if let Some(ref factors) = prev_factors {
+            let should_process: bool = if let Some(ref factors) = prev_factors {
                 a == factors[0] || a == factors[1] || b == factors[0] || b == factors[1]
             } else {
                 true // Always process for the initial call
@@ -72,8 +72,8 @@ pub fn process_digit_level(
 
             if should_process {
                 if processed_pairs.insert((a, b)) {
-                    let pair_label = format!("{} * {}", a, b);
-                    let pair_node = *pair_nodes_cache
+                    let pair_label: String = format!("{} * {}", a, b);
+                    let pair_node: NodeIndex = *pair_nodes_cache
                         .entry(pair_label.clone())
                         .or_insert_with(|| graph.add_node(pair_label));
 
@@ -83,8 +83,9 @@ pub fn process_digit_level(
                     current_level_pair_nodes.push((pair_node, new_tens));
 
                     // Add product node for clarity
-                    let full_product = *prev_carry as u64 + (a * b) as u64;
-                    let product_node = graph.add_node(format!("Product: {}", full_product));
+                    let full_product: u64 = *prev_carry as u64 + (a * b) as u64;
+                    let product_node: NodeIndex =
+                        graph.add_node(format!("Product: {}", full_product));
                     graph.add_edge(pair_node, product_node, EdgeWeight::NoLabel);
 
                     if is_last_digit {
@@ -111,18 +112,19 @@ pub fn filter_success_graph(
     success_nodes: &HashSet<NodeIndex>,
     success_edges: &HashSet<EdgeIndex>,
 ) -> Graph<String, EdgeWeight, Directed> {
-    let mut filtered_graph = Graph::<String, EdgeWeight, Directed>::new();
-    let mut node_map = HashMap::new();
+    let mut filtered_graph: Graph<String, EdgeWeight, Directed> =
+        Graph::<String, EdgeWeight, Directed>::new();
+    let mut node_map: HashMap<NodeIndex, NodeIndex> = HashMap::new();
 
     for node_idx in success_nodes.iter() {
-        let new_node_idx = filtered_graph.add_node(graph[*node_idx].clone());
+        let new_node_idx: NodeIndex = filtered_graph.add_node(graph[*node_idx].clone());
         node_map.insert(*node_idx, new_node_idx);
     }
 
     for edge_idx in success_edges.iter() {
         if let Some(edge_ref) = graph.edge_weight(*edge_idx) {
-            let source = graph.edge_endpoints(*edge_idx).unwrap().0;
-            let target = graph.edge_endpoints(*edge_idx).unwrap().1;
+            let source: NodeIndex = graph.edge_endpoints(*edge_idx).unwrap().0;
+            let target: NodeIndex = graph.edge_endpoints(*edge_idx).unwrap().1;
             if let (Some(&new_source), Some(&new_target)) =
                 (node_map.get(&source), node_map.get(&target))
             {
@@ -164,14 +166,14 @@ pub fn save_graph_to_dot_file(
         attrs.join(", ")
     };
 
-    let dot = petgraph::dot::Dot::with_attr_getters(
+    let dot: petgraph::dot::Dot<_> = petgraph::dot::Dot::with_attr_getters(
         graph,
         &[], // No global graph attributes
         &edge_styler,
         &node_styler,
     );
 
-    let mut file = File::create(filename)?;
+    let mut file: File = File::create(filename)?;
     file.write_all(format!("{:?}", dot).as_bytes())?;
 
     Ok(())

@@ -33,9 +33,9 @@ struct Cli {
 }
 
 fn main() {
-    let cli = Cli::parse();
+    let cli: Cli = Cli::parse();
 
-    let number_str = &cli.number;
+    let number_str: &String = &cli.number;
 
     let number: u64 = match number_str.parse() {
         Ok(num) => num,
@@ -45,8 +45,8 @@ fn main() {
         }
     };
 
-    let dot_file = format!("{}.dot", cli.name);
-    let csv_file = if cli.csv {
+    let dot_file: String = format!("{}.dot", cli.name);
+    let csv_file: Option<String> = if cli.csv {
         Some(format!("{}.csv", cli.name))
     } else {
         None
@@ -63,15 +63,16 @@ pub fn build_graph_from_number(
     HashSet<NodeIndex>,
     HashSet<EdgeIndex>,
 ) {
-    let mut chars_iter = number_str.chars().rev().peekable();
-    let mut successful_nodes = Vec::new();
+    let mut chars_iter: std::iter::Peekable<std::iter::Rev<std::str::Chars>> =
+        number_str.chars().rev().peekable();
+    let mut successful_nodes: Vec<NodeIndex> = Vec::new();
     let mut graph = Graph::<String, EdgeWeight, Directed>::new();
 
-    let mut previous_level_nodes = if let Some(c) = chars_iter.next() {
-        let digit = c.to_digit(10).unwrap() as u8;
-        let root_node = graph.add_node(format!("Digit: {}", digit));
-        let initial_level = vec![(root_node, 0)];
-        let is_last_digit = chars_iter.peek().is_none();
+    let mut previous_level_nodes: Vec<(NodeIndex, u8)> = if let Some(c) = chars_iter.next() {
+        let digit: u8 = c.to_digit(10).unwrap() as u8;
+        let root_node: NodeIndex = graph.add_node(format!("Digit: {}", digit));
+        let initial_level: Vec<(NodeIndex, u8)> = vec![(root_node, 0)];
+        let is_last_digit: bool = chars_iter.peek().is_none();
 
         let (next_level_nodes, new_successful_nodes) =
             process_digit_level(&mut graph, digit, &initial_level, is_last_digit);
@@ -82,23 +83,24 @@ pub fn build_graph_from_number(
     };
 
     while let Some(c) = chars_iter.next() {
-        let target_digit = c.to_digit(10).unwrap() as u8;
-        let is_last_digit = chars_iter.peek().is_none();
-        let (next_level_nodes, new_successful_nodes) = process_digit_level(
-            &mut graph,
-            target_digit,
-            &previous_level_nodes,
-            is_last_digit,
-        );
+        let target_digit: u8 = c.to_digit(10).unwrap() as u8;
+        let is_last_digit: bool = chars_iter.peek().is_none();
+        let (next_level_nodes, new_successful_nodes): (Vec<(NodeIndex, u8)>, Vec<NodeIndex>) =
+            process_digit_level(
+                &mut graph,
+                target_digit,
+                &previous_level_nodes,
+                is_last_digit,
+            );
         previous_level_nodes = next_level_nodes;
         successful_nodes.extend(new_successful_nodes);
     }
 
-    let mut success_path_nodes = HashSet::new();
-    let mut success_path_edges = HashSet::new();
+    let mut success_path_nodes: HashSet<NodeIndex> = HashSet::new();
+    let mut success_path_edges: HashSet<EdgeIndex> = HashSet::new();
 
     for node in successful_nodes {
-        let mut q = std::collections::VecDeque::new();
+        let mut q: std::collections::VecDeque<NodeIndex> = std::collections::VecDeque::new();
         q.push_back(node);
         success_path_nodes.insert(node);
 

@@ -11,12 +11,12 @@
 ///
 /// A vector of tuples, where each tuple contains a pair of factors and the resulting product's tens and units digits.
 pub fn find_inverse_multiplication_pairs(number: u64) -> Vec<(u8, u8, u8, u8)> {
-    let last_digit = (number % 10) as u8;
-    let mut pairs = Vec::new();
+    let last_digit: u8 = (number % 10) as u8;
+    let mut pairs: Vec<(u8, u8, u8, u8)> = Vec::new();
 
     for a in 0..=9 {
         for b in a..=9 {
-            let product = a * b;
+            let product: u8 = a * b;
             if product % 10 == last_digit {
                 pairs.push((a, b, product / 10, product % 10));
                 if a != b {
@@ -44,12 +44,12 @@ pub fn find_multiplication_pairs_for_digit(
     target_digit: u8,
     previous_carry: u8,
 ) -> Vec<(u8, u8, u8, u8)> {
-    let mut pairs = Vec::new();
+    let mut pairs: Vec<(u8, u8, u8, u8)> = Vec::new();
 
     for a in 0..=9 {
         for b in 0..=9 {
-            let product = a * b;
-            let sum_with_carry = previous_carry + product;
+            let product: u8 = a * b;
+            let sum_with_carry: u8 = previous_carry + product;
 
             if sum_with_carry % 10 == target_digit {
                 pairs.push((a, b, sum_with_carry / 10, sum_with_carry % 10));
