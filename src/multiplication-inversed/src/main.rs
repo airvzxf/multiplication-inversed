@@ -149,9 +149,9 @@ mod tests {
     #[test]
     fn test_build_graph_from_number() {
         let (graph, success_nodes, success_edges) = build_graph_from_number("32");
-        assert_eq!(graph.node_count(), 47);
-        assert_eq!(graph.edge_count(), 46);
-        assert_eq!(success_nodes.len(), 15);
-        assert_eq!(success_edges.len(), 14);
+        assert_eq!(graph.node_count(), 145);
+        assert_eq!(graph.edge_count(), 144);
+        assert_eq!(success_nodes.len(), 45);
+        assert_eq!(success_edges.len(), 44);
     }
 }

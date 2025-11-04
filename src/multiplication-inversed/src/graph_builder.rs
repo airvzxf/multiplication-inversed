@@ -71,10 +71,8 @@ pub fn process_digit_level(
             };
 
             if should_process {
-                let (x, y) = if a < b { (a, b) } else { (b, a) };
-                if processed_pairs.insert((x, y)) {
-                    let pair_label = format!("{} * {}", x, y);
-
+                if processed_pairs.insert((a, b)) {
+                    let pair_label = format!("{} * {}", a, b);
                     let pair_node = *pair_nodes_cache
                         .entry(pair_label.clone())
                         .or_insert_with(|| graph.add_node(pair_label));
@@ -193,16 +191,16 @@ mod tests {
             process_digit_level(&mut graph, 3, &initial_level, true);
 
         // The root, 2 pair nodes, 2 product nodes
-        assert_eq!(graph.node_count(), 5);
-        assert_eq!(graph.edge_count(), 4);
-        assert_eq!(successful_nodes.len(), 1);
+        assert_eq!(graph.node_count(), 9);
+        assert_eq!(graph.edge_count(), 8);
+        assert_eq!(successful_nodes.len(), 2);
 
         let mut pair_node_labels = pair_nodes
             .iter()
             .map(|(idx, _)| graph[*idx].clone())
             .collect::<Vec<_>>();
         pair_node_labels.sort();
-        assert_eq!(pair_node_labels, vec!["1 * 3", "7 * 9"]);
+        assert_eq!(pair_node_labels, vec!["1 * 3", "3 * 1", "7 * 9", "9 * 7"]);
     }
 
     #[test]
@@ -217,16 +215,19 @@ mod tests {
         // Second level call
         let (new_pair_nodes, successful_nodes) =
             process_digit_level(&mut graph, 2, &pair_nodes, true);
-        assert_eq!(successful_nodes.len(), 1);
+        assert_eq!(successful_nodes.len(), 4);
 
         let mut new_pair_node_labels = new_pair_nodes
             .iter()
             .map(|(idx, _)| graph[*idx].clone())
             .collect::<Vec<_>>();
         new_pair_node_labels.sort();
+        new_pair_node_labels.dedup();
         assert_eq!(
             new_pair_node_labels,
-            vec!["1 * 2", "3 * 4", "4 * 9", "7 * 8"]
+            vec![
+                "1 * 2", "2 * 1", "3 * 4", "4 * 3", "4 * 9", "7 * 8", "8 * 7", "9 * 4"
+            ]
         );
     }
 }
