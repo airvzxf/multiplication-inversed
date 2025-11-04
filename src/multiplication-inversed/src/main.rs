@@ -4,6 +4,7 @@ mod csv_generator;
 mod dot_generator;
 mod factor_reconstruction;
 mod graph_builder;
+mod graph_traversal;
 mod multiplication_logic;
 
 use crate::csv_generator::save_graph_to_csv_file;
