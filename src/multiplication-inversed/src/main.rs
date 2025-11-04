@@ -2,15 +2,15 @@ use clap::Parser;
 use petgraph::visit::EdgeRef;
 use std::collections::HashSet;
 
+mod csv_generator;
 mod graph_builder;
 mod multiplication_logic;
-mod csv_generator;
 
 use crate::csv_generator::save_graph_to_csv_file;
+use crate::graph_builder::filter_success_graph;
 use graph_builder::{EdgeWeight, process_digit_level, save_graph_to_dot_file};
 use petgraph::Directed;
 use petgraph::graph::{EdgeIndex, Graph, NodeIndex};
-use crate::graph_builder::filter_success_graph;
 
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]
@@ -113,7 +113,12 @@ pub fn build_graph_from_number(
     (graph, success_path_nodes, success_path_edges)
 }
 
-fn print_number_in_reverse(number_str: &str, filename: &str, target_only: bool, csv_filename: Option<&str>) {
+fn print_number_in_reverse(
+    number_str: &str,
+    filename: &str,
+    target_only: bool,
+    csv_filename: Option<&str>,
+) {
     println!("\nBuilding graph for number: {}", number_str);
     let (graph, success_path_nodes, success_path_edges) = build_graph_from_number(number_str);
     let filtered_graph: Graph<String, EdgeWeight, Directed> = if target_only {
@@ -129,12 +134,11 @@ fn print_number_in_reverse(number_str: &str, filename: &str, target_only: bool, 
         &success_path_edges,
         target_only,
     )
-        .expect("Failed to write DOT file");
+    .expect("Failed to write DOT file");
     println!("DOT file '{}' generated successfully.", filename);
 
     if let Some(csv_filename) = csv_filename {
-        save_graph_to_csv_file(&filtered_graph, csv_filename)
-            .expect("Failed to write CSV file");
+        save_graph_to_csv_file(&filtered_graph, csv_filename).expect("Failed to write CSV file");
     }
 }
 

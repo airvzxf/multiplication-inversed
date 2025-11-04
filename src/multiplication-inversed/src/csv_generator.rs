@@ -50,20 +50,30 @@ fn reconstruct_factors(path: &[String]) -> Vec<(u64, u64)> {
                 prev_mult.1
             };
 
-            let prev_non_pivot = if prev_mult.0 == pivot { prev_mult.1 } else { prev_mult.0 };
-            let new_digit = if curr_mult.0 == pivot { curr_mult.1 } else { curr_mult.0 };
+            let prev_non_pivot = if prev_mult.0 == pivot {
+                prev_mult.1
+            } else {
+                prev_mult.0
+            };
+            let new_digit = if curr_mult.0 == pivot {
+                curr_mult.1
+            } else {
+                curr_mult.0
+            };
 
             let mut found_path = false;
 
             // Standard case
             if *global_multiplier == prev_non_pivot {
                 let new_multiplier_str = format!("{}{}", global_multiplier, new_digit);
-                next_reconstructions.push((new_multiplier_str.parse().unwrap(), *global_multiplicand));
+                next_reconstructions
+                    .push((new_multiplier_str.parse().unwrap(), *global_multiplicand));
                 found_path = true;
             }
             if *global_multiplicand == prev_non_pivot {
                 let new_multiplicand_str = format!("{}{}", global_multiplicand, new_digit);
-                next_reconstructions.push((*global_multiplier, new_multiplicand_str.parse().unwrap()));
+                next_reconstructions
+                    .push((*global_multiplier, new_multiplicand_str.parse().unwrap()));
                 found_path = true;
             }
 
@@ -73,12 +83,17 @@ fn reconstruct_factors(path: &[String]) -> Vec<(u64, u64)> {
                 // Path A: Append to the factor that *is* the non-pivot
                 if *global_multiplicand == prev_non_pivot {
                     let new_multiplicand_str = format!("{}{}", global_multiplicand, new_digit);
-                    next_reconstructions.push((*global_multiplier, new_multiplicand_str.parse().unwrap()));
+                    next_reconstructions
+                        .push((*global_multiplier, new_multiplicand_str.parse().unwrap()));
                 }
                 // Path B: Append to the factor that *contains* the non-pivot's digit
-                if global_multiplier.to_string().contains(&prev_non_pivot.to_string()) {
+                if global_multiplier
+                    .to_string()
+                    .contains(&prev_non_pivot.to_string())
+                {
                     let new_multiplier_str = format!("{}{}", global_multiplier, new_digit);
-                    next_reconstructions.push((new_multiplier_str.parse().unwrap(), *global_multiplicand));
+                    next_reconstructions
+                        .push((new_multiplier_str.parse().unwrap(), *global_multiplicand));
                 }
             }
         }
@@ -101,7 +116,6 @@ fn reconstruct_factors(path: &[String]) -> Vec<(u64, u64)> {
     sorted_results
 }
 
-
 pub fn save_graph_to_csv_file(
     _graph: &Graph<String, EdgeWeight, Directed>,
     csv_filename: &str,
@@ -118,7 +132,9 @@ pub fn save_graph_to_csv_file(
             loop {
                 current_path_indices.push(current_node);
                 // Follow the first incoming edge. In our graph, each node should only have one parent.
-                if let Some(neighbor_index) = _graph.neighbors_directed(current_node, Incoming).next() {
+                if let Some(neighbor_index) =
+                    _graph.neighbors_directed(current_node, Incoming).next()
+                {
                     current_node = neighbor_index;
                 } else {
                     break; // We've reached a root node (no incoming edges).
@@ -152,10 +168,11 @@ pub fn save_graph_to_csv_file(
     let mut sorted_factors: Vec<_> = final_factors.into_iter().collect();
     sorted_factors.sort();
 
+    let mut wtr = csv::Writer::from_path(csv_filename)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
 
-    let mut wtr = csv::Writer::from_path(csv_filename).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-
-    wtr.write_record(&["Multiplier", "Multiplicand", "Product"]).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    wtr.write_record(&["Multiplier", "Multiplicand", "Product"])
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
 
     if sorted_factors.is_empty() {
         println!("No factors found to write to CSV.");
@@ -166,7 +183,8 @@ pub fn save_graph_to_csv_file(
                 factor1.to_string(),
                 factor2.to_string(),
                 product.to_string(),
-            ]).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+            ])
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
         }
     }
 
