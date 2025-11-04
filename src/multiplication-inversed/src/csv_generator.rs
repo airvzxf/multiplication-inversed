@@ -56,11 +56,11 @@ pub fn save_graph_to_csv_file(
     let mut sorted_factors: Vec<(u64, u64)> = final_factors.into_iter().collect();
     sorted_factors.sort();
 
-    let mut wtr: csv::Writer<std::fs::File> = csv::Writer::from_path(csv_filename)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    let mut wtr: csv::Writer<std::fs::File> =
+        csv::Writer::from_path(csv_filename).map_err(|e| std::io::Error::other(e))?;
 
-    wtr.write_record(&["Multiplier", "Multiplicand", "Product"])
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    wtr.write_record(["Multiplier", "Multiplicand", "Product"])
+        .map_err(|e| std::io::Error::other(e))?;
 
     if sorted_factors.is_empty() {
         println!("No factors found to write to CSV.");
@@ -72,7 +72,7 @@ pub fn save_graph_to_csv_file(
                 factor2.to_string(),
                 product.to_string(),
             ])
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+            .map_err(|e| std::io::Error::other(e))?;
         }
     }
 

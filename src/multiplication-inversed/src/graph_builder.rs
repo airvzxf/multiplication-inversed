@@ -70,34 +70,29 @@ pub fn process_digit_level(
                 true // Always process for the initial call
             };
 
-            if should_process {
-                if processed_pairs.insert((a, b)) {
-                    let pair_label: String = format!("{} * {}", a, b);
-                    let pair_node: NodeIndex = *pair_nodes_cache
-                        .entry(pair_label.clone())
-                        .or_insert_with(|| graph.add_node(pair_label));
+            if should_process && processed_pairs.insert((a, b)) {
+                let pair_label: String = format!("{} * {}", a, b);
+                let pair_node: NodeIndex = *pair_nodes_cache
+                    .entry(pair_label.clone())
+                    .or_insert_with(|| graph.add_node(pair_label));
 
-                    // Connect the source node (either root or the new digit node) to the pair node.
-                    graph.add_edge(source_node_for_pairs, pair_node, EdgeWeight::NoLabel);
+                // Connect the source node (either root or the new digit node) to the pair node.
+                graph.add_edge(source_node_for_pairs, pair_node, EdgeWeight::NoLabel);
 
-                    current_level_pair_nodes.push((pair_node, new_tens));
+                current_level_pair_nodes.push((pair_node, new_tens));
 
-                    // Add product node for clarity
-                    let full_product: u64 = *prev_carry as u64 + (a * b) as u64;
-                    let product_node: NodeIndex =
-                        graph.add_node(format!("Product: {}", full_product));
-                    graph.add_edge(pair_node, product_node, EdgeWeight::NoLabel);
+                // Add product node for clarity
+                let full_product: u64 = *prev_carry as u64 + (a * b) as u64;
+                let product_node: NodeIndex = graph.add_node(format!("Product: {}", full_product));
+                graph.add_edge(pair_node, product_node, EdgeWeight::NoLabel);
 
-                    if is_last_digit {
-                        if is_initial_call {
-                            if new_tens == 0 && new_units == target_digit {
-                                successful_nodes.push(product_node);
-                            }
-                        } else {
-                            if new_tens == 0 && full_product == target_digit as u64 {
-                                successful_nodes.push(product_node);
-                            }
+                if is_last_digit {
+                    if is_initial_call {
+                        if new_tens == 0 && new_units == target_digit {
+                            successful_nodes.push(product_node);
                         }
+                    } else if new_tens == 0 && full_product == target_digit as u64 {
+                        successful_nodes.push(product_node);
                     }
                 }
             }
