@@ -54,7 +54,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.88
+      # The MSRV goes in `toolchain`, not in the action ref, so Dependabot
+      # does not mistake it for an action version.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.88"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src/multiplication-inversed
