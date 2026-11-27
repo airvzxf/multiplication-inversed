@@ -1,0 +1,131 @@
+//! Writes a [`SearchTree`] as Graphviz DOT or as CSV.
+
+use crate::search_tree::{SearchTree, TreeNode, format_digits};
+use petgraph::Direction;
+use petgraph::graph::NodeIndex;
+use std::fmt::Write as _;
+use std::io::{self, Write};
+
+fn node_label(tree: &SearchTree, node: &TreeNode) -> String {
+    let c = &node.candidate;
+    if c.level == 0 {
+        return format!("N = {}\\nbase {}", tree.number, tree.base);
+    }
+    let a: String = format_digits(c.a, tree.base, c.level);
+    let b: String = format_digits(c.b, tree.base, c.level);
+    let mut label: String = format!("k={}\\n…{a} × …{b}", c.level);
+    if let Some((x, y)) = node.completed {
+        let _ = write!(label, "\\n{x} × {y} = {}", tree.number);
+    }
+    label
+}
+
+/// Writes the tree as a Graphviz DOT document.
+///
+/// Nodes on the way to a factor pair are filled; completed pairs are green.
+pub fn write_dot<W: Write>(tree: &SearchTree, out: &mut W) -> io::Result<()> {
+    writeln!(out, "digraph lifting {{")?;
+    writeln!(out, "    rankdir=TB;")?;
+    writeln!(out, "    node [shape=box, fontname=\"monospace\"];")?;
+    for index in tree.graph.node_indices() {
+        let node: &TreeNode = &tree.graph[index];
+        let label: String = node_label(tree, node);
+        let style: &str = if node.completed.is_some() {
+            ", style=filled, fillcolor=palegreen, color=darkgreen, penwidth=2"
+        } else if tree.success.contains(&index) {
+            ", style=filled, fillcolor=lightblue"
+        } else {
+            ""
+        };
+        writeln!(out, "    n{} [label=\"{label}\"{style}];", index.index())?;
+    }
+    for edge in tree.graph.edge_indices() {
+        if let Some((from, to)) = tree.graph.edge_endpoints(edge) {
+            let style: &str = if tree.success.contains(&to) {
+                " [color=red, penwidth=2]"
+            } else {
+                ""
+            };
+            writeln!(out, "    n{} -> n{}{style};", from.index(), to.index())?;
+        }
+    }
+    writeln!(out, "}}")
+}
+
+/// Writes one row per node: id, parent, level, both residues, the carry, and flags.
+pub fn write_csv<W: Write>(tree: &SearchTree, out: W) -> io::Result<()> {
+    let mut writer: csv::Writer<W> = csv::Writer::from_writer(out);
+    writer.write_record([
+        "id",
+        "parent",
+        "level",
+        "modulus",
+        "a_residue",
+        "b_residue",
+        "carry",
+        "on_success_path",
+        "completed_a",
+        "completed_b",
+    ])?;
+    for index in tree.graph.node_indices() {
+        let node: &TreeNode = &tree.graph[index];
+        let c = &node.candidate;
+        let parent: String = tree
+            .graph
+            .neighbors_directed(index, Direction::Incoming)
+            .next()
+            .map(|p: NodeIndex| p.index().to_string())
+            .unwrap_or_default();
+        let (completed_a, completed_b): (String, String) = node
+            .completed
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .unwrap_or_default();
+        writer.write_record([
+            index.index().to_string(),
+            parent,
+            c.level.to_string(),
+            c.modulus.to_string(),
+            c.a.to_string(),
+            c.b.to_string(),
+            c.carry.to_string(),
+            tree.success.contains(&index).to_string(),
+            completed_a,
+            completed_b,
+        ])?;
+    }
+    writer.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lifting::Lifter;
+
+    fn tree() -> SearchTree {
+        SearchTree::build(&Lifter::new(221, 10).unwrap(), 1_000)
+    }
+
+    #[test]
+    fn dot_is_well_formed() {
+        let mut out: Vec<u8> = Vec::new();
+        write_dot(&tree(), &mut out).unwrap();
+        let dot: String = String::from_utf8(out).unwrap();
+        assert!(dot.starts_with("digraph lifting {"));
+        assert!(dot.trim_end().ends_with('}'));
+        assert!(dot.contains("13 × 17 = 221"));
+        // One label per node: the old exporter wrote it twice.
+        for line in dot.lines().filter(|l| l.contains("[label=")) {
+            assert_eq!(line.matches("label=").count(), 1, "{line}");
+        }
+    }
+
+    #[test]
+    fn csv_has_one_row_per_node() {
+        let tree: SearchTree = tree();
+        let mut out: Vec<u8> = Vec::new();
+        write_csv(&tree, &mut out).unwrap();
+        let text: String = String::from_utf8(out).unwrap();
+        assert_eq!(text.lines().count(), tree.graph.node_count() + 1);
+        assert!(text.contains(",13,17\n"));
+    }
+}
