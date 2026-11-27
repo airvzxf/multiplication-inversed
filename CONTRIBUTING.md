@@ -1,50 +1,60 @@
 # Contributing to Inversed Multiplication
 
-First off, thank you for considering contributing to this project! Any contribution is welcome and greatly appreciated.
+This is proprietary software (see [LICENSE](LICENSE)). Contributions,
+suggestions and patches are accepted only with the prior written
+authorization of the copyright holder; unsolicited ones are not accepted.
 
-To ensure code quality and a consistent style, this project uses automated tools to format the code before it is committed. Following these guidelines is essential for a smooth development process.
+The rest of this guide is for authorized collaborators.
 
-## Development Workflow
+## Toolchain
 
-### Code Formatting
+The crate lives in `src/multiplication-inversed` and needs Rust 1.88 or
+newer (`rust-version` in `Cargo.toml`). Commit `Cargo.lock` together with
+any dependency change: CI builds with `--locked`.
 
-We use `rustfmt` (via `cargo fmt`) to automatically format all Rust code. To enforce this consistently, we use a `pre-commit` hook that runs `cargo fmt` on staged files before each commit. This ensures that all code pushed to the repository adheres to the same style guide.
+## Checks
 
-### Setting Up the Pre-Commit Hook
+Run these from `src/multiplication-inversed` before opening a pull request:
 
-For the automated formatting to work, you need to have the `pre-commit` tool installed and configured in your local clone of the repository.
+```sh
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --all-targets --locked
+cargo bench --no-run --locked
+```
 
-**1. Install `pre-commit`**
+## Pre-commit hooks
 
-You need to install the `pre-commit` framework on your system. The installation method depends on your operating system.
+The repository ships a [pre-commit](https://pre-commit.com/) configuration
+(`.pre-commit-config.yaml`) with two hooks:
 
-*   **Using pip (cross-platform):**
-    ```bash
-    pip install pre-commit
-    ```
+- **cargo fmt** formats the staged Rust files and stages the result.
+- **cargo test** runs the test suite and stops the commit if a test fails.
 
-*   **Using Homebrew (macOS):**
-    ```bash
-    brew install pre-commit
-    ```
+Install the tool (`pip install pre-commit`, `brew install pre-commit` or
+`sudo pacman -S pre-commit`), then enable the hooks once from the
+repository root:
 
-*   **Using Pacman (Arch Linux):**
-    ```bash
-    sudo pacman -S pre-commit
-    ```
-
-For other installation methods, please refer to the [official pre-commit installation guide](https://pre-commit.com/#install).
-
-**2. Install the Git Hook**
-
-Once `pre-commit` is installed, navigate to the root directory of this repository and run the following command:
-
-```bash
+```sh
 pre-commit install
 ```
 
-This command will read the `.pre-commit-config.yaml` file in the repository and set up the pre-commit hook in your local `.git/hooks` directory.
+## Continuous integration
 
-**3. That's It!**
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull
+request:
 
-Now, every time you run `git commit`, the hook will automatically run `cargo fmt` on the Rust files you have staged. If the formatter makes any changes, it will automatically add them to your commit. If there are no changes, your commit will proceed as usual. This keeps the codebase clean without any extra effort on your part.
+- **Format and clippy:** `cargo fmt --check` and clippy with warnings denied.
+- **Test:** unit, oracle and doc tests, plus a build of the benchmark.
+- **MSRV:** `cargo check` with the minimum supported Rust version.
+
+`main` is protected: changes land through pull requests with a linear
+history, and all three checks must pass before a merge.
+
+Dependabot (`.github/dependabot.yml`) opens weekly pull requests for Cargo
+dependencies and GitHub Actions.
+
+## Changelog
+
+Add every user-visible change under `Unreleased` in
+[CHANGELOG.md](CHANGELOG.md).

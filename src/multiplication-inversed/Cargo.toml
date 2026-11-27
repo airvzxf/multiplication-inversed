@@ -2,6 +2,7 @@
 name = "multiplication-inversed"
 version = "0.2.0"
 edition = "2024"
+rust-version = "1.88"
 description = "Find the factors of a number digit by digit, starting from the units"
 license-file = "../../LICENSE"
 repository = "https://github.com/airvzxf/multiplication-inversed"

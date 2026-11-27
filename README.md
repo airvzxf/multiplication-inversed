@@ -107,4 +107,4 @@ cargo clippy --all-targets -- -D warnings
 cargo bench --bench factor     # criterion: lifting, trial division, rho
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the pre-commit hooks.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the hooks and CI, and [CHANGELOG.md](CHANGELOG.md) for the release history.
