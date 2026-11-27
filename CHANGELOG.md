@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the project uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- CI workflow: format, clippy, tests, benchmark build and an MSRV check on
+  every push to `main` and every pull request.
+- Dependabot updates for Cargo dependencies and GitHub Actions.
+- `rust-version = "1.88"` in `Cargo.toml`.
+- This changelog.
+
+### Changed
+
+- `CONTRIBUTING.md` follows the proprietary license and documents the
+  checks, hooks and CI.
+
+## [0.2.0] - 2026-11-27
+
+### Added
+
+- Digit-lifting factor search in bases 2–36: each digit of `A·B` is solved
+  with the carry from all lower digit products, and every result is checked
+  with `A·B == N`.
+- Size pruning of branches whose partial factors cannot reach `N`.
+- `compare`, `bases` and `tree` commands, with DOT/CSV export of the search
+  tree.
+- Trial-division oracle tests and a criterion benchmark.
+
+### Changed
+
+- The software is proprietary (all rights reserved); the crate license
+  points at the repository `LICENSE`.
+- `Cargo.lock` is committed.
+
+### Removed
+
+- The graph model of 0.1.0, which modelled digit k as `a_k·b_k + carry` and
+  reported false factors (for `n = 13`: `3×71`, `7×59`, `9×57`).
+
+### Performance
+
+- The search visits about `0.4·√N` nodes, the same order as trial division.
+  On a 19-digit semiprime: lifting 172 s, trial division 12 s, Pollard rho
+  7.5 ms.
+
+## 0.1.0
+
+- First graph-based version (not tagged).
+
+[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/airvzxf/multiplication-inversed/releases/tag/v0.2.0
