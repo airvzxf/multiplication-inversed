@@ -1,0 +1,197 @@
+//! Reference algorithms to check and measure the digit-lifting search.
+//!
+//! * Trial division: the oracle for the tests, and the method the lifting
+//!   search turns out to be equivalent to.
+//! * Pollard's rho (Brent's variant): a classic fast method, to show the gap.
+
+/// Every pair `(A, B)` with `2 ≤ A ≤ B` and `A·B = n`, sorted by `A`.
+pub fn all_factor_pairs(n: u64) -> Vec<(u64, u64)> {
+    (2..=n.isqrt())
+        .filter(|d| n.is_multiple_of(*d))
+        .map(|d| (d, n / d))
+        .collect()
+}
+
+/// The smallest prime factor of `n` by trial division, and how many
+/// divisions it took. Returns `None` when `n` is prime (or below 2).
+///
+/// Only 2, 3, 5 and numbers ending in 1, 3, 7 or 9 are tried, the same digits
+/// the lifting search keeps for the units.
+pub fn trial_division(n: u64) -> (Option<u64>, u64) {
+    let mut divisions: u64 = 0;
+    if n < 4 {
+        return (None, divisions);
+    }
+    for p in [2, 3, 5] {
+        divisions += 1;
+        if n.is_multiple_of(p) {
+            return (if n == p { None } else { Some(p) }, divisions);
+        }
+    }
+    let limit: u64 = n.isqrt();
+    let mut base: u64 = 0;
+    loop {
+        for offset in [1, 3, 7, 9] {
+            let d: u64 = base + offset;
+            if d < 7 {
+                continue;
+            }
+            if d > limit {
+                return (None, divisions);
+            }
+            divisions += 1;
+            if n.is_multiple_of(d) {
+                return (Some(d), divisions);
+            }
+        }
+        base += 10;
+    }
+}
+
+fn mul_mod(a: u64, b: u64, m: u64) -> u64 {
+    ((u128::from(a) * u128::from(b)) % u128::from(m)) as u64
+}
+
+fn pow_mod(mut base: u64, mut exp: u64, m: u64) -> u64 {
+    let mut result: u64 = 1 % m;
+    base %= m;
+    while exp > 0 {
+        if exp & 1 == 1 {
+            result = mul_mod(result, base, m);
+        }
+        base = mul_mod(base, base, m);
+        exp >>= 1;
+    }
+    result
+}
+
+/// Deterministic Miller–Rabin for every `u64`.
+pub fn is_prime(n: u64) -> bool {
+    const WITNESSES: [u64; 12] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
+    if n < 2 {
+        return false;
+    }
+    for p in WITNESSES {
+        if n.is_multiple_of(p) {
+            return n == p;
+        }
+    }
+    let mut d: u64 = n - 1;
+    let mut s: u32 = 0;
+    while d.is_multiple_of(2) {
+        d /= 2;
+        s += 1;
+    }
+    'witness: for a in WITNESSES {
+        let mut x: u64 = pow_mod(a, d, n);
+        if x == 1 || x == n - 1 {
+            continue;
+        }
+        for _ in 1..s {
+            x = mul_mod(x, x, n);
+            if x == n - 1 {
+                continue 'witness;
+            }
+        }
+        return false;
+    }
+    true
+}
+
+fn gcd(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
+/// A non-trivial factor of `n` with Pollard's rho (Brent's variant).
+/// Returns `None` when `n` is prime or below 4.
+pub fn pollard_rho(n: u64) -> Option<u64> {
+    if n < 4 || is_prime(n) {
+        return None;
+    }
+    if n.is_multiple_of(2) {
+        return Some(2);
+    }
+    for c in 1..n {
+        let f = |x: u64| (mul_mod(x, x, n) + c) % n;
+        let mut y: u64 = 2;
+        let mut r: u64 = 1;
+        let mut q: u64 = 1;
+        let mut g: u64 = 1;
+        let mut x: u64 = y;
+        let mut ys: u64 = y;
+        const BATCH: u64 = 128;
+        while g == 1 {
+            x = y;
+            for _ in 0..r {
+                y = f(y);
+            }
+            let mut k: u64 = 0;
+            while k < r && g == 1 {
+                ys = y;
+                for _ in 0..BATCH.min(r - k) {
+                    y = f(y);
+                    q = mul_mod(q, x.abs_diff(y), n);
+                }
+                g = gcd(q, n);
+                k += BATCH;
+            }
+            r *= 2;
+        }
+        if g == n {
+            // The batch overshot: walk again one step at a time.
+            loop {
+                ys = f(ys);
+                g = gcd(x.abs_diff(ys), n);
+                if g > 1 {
+                    break;
+                }
+            }
+        }
+        if g != n {
+            return Some(g);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_factor_pairs_works() {
+        assert_eq!(all_factor_pairs(12), vec![(2, 6), (3, 4)]);
+        assert!(all_factor_pairs(13).is_empty());
+        assert_eq!(all_factor_pairs(4), vec![(2, 2)]);
+    }
+
+    #[test]
+    fn trial_division_works() {
+        assert_eq!(trial_division(221).0, Some(13));
+        assert_eq!(trial_division(49).0, Some(7));
+        assert_eq!(trial_division(25).0, Some(5));
+        assert_eq!(trial_division(97).0, None);
+        assert_eq!(trial_division(2).0, None);
+        assert_eq!(trial_division(100_160_063).0, Some(10_007));
+    }
+
+    #[test]
+    fn is_prime_works() {
+        let primes: Vec<u64> = (0..100).filter(|&n| is_prime(n)).collect();
+        assert_eq!(primes.len(), 25);
+        assert!(is_prime(18_446_744_073_709_551_557)); // largest u64 prime
+        assert!(!is_prime(3_215_031_751)); // strong pseudoprime to bases 2, 3, 5, 7
+    }
+
+    #[test]
+    fn pollard_rho_works() {
+        for n in [221_u64, 8633, 100_160_063, 4_294_967_291 * 4_294_967_279] {
+            let f: u64 = pollard_rho(n).unwrap();
+            assert!(f > 1 && f < n && n % f == 0, "{n}");
+        }
+        assert_eq!(pollard_rho(97), None);
+    }
+}

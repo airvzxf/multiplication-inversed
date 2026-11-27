@@ -1,180 +1,225 @@
-use clap::Parser;
-
-mod csv_generator;
-mod dot_generator;
-mod factor_reconstruction;
-mod graph_builder;
-mod graph_traversal;
-mod multiplication_logic;
-
-use crate::csv_generator::save_graph_to_csv_file;
-use crate::dot_generator::save_graph_to_dot_file;
-use crate::graph_builder::{EdgeWeight, build_graph_from_number, filter_success_graph};
-use petgraph::Directed;
-use petgraph::graph::Graph;
+use clap::{Parser, Subcommand};
+use multiplication_inversed::baseline::{pollard_rho, trial_division};
+use multiplication_inversed::export::{write_csv, write_dot};
+use multiplication_inversed::lifting::{LiftResult, Lifter};
+use multiplication_inversed::search_tree::SearchTree;
+use std::error::Error;
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]
 struct Cli {
-    /// The number to process
-    number: String,
+    #[command(subcommand)]
+    command: Command,
+}
 
-    /// The name for the output files
-    #[arg(short, long, default_value = "factors")]
-    name: String,
+#[derive(Subcommand)]
+enum Command {
+    /// Find every factor pair of N, digit by digit from the units
+    Factor {
+        /// The number to factor (2 ≤ N < 2^64)
+        number: u64,
+        /// Base used for the digits (2..=36)
+        #[arg(short, long, default_value_t = 10)]
+        base: u32,
+        /// Print how many candidates survive at each level
+        #[arg(short, long)]
+        stats: bool,
+    },
+    /// Write the search tree as DOT (and optionally CSV), for small N
+    Tree {
+        /// The number to factor
+        number: u64,
+        /// Base used for the digits (2..=36)
+        #[arg(short, long, default_value_t = 10)]
+        base: u32,
+        /// Output path without extension
+        #[arg(short, long, default_value = "factors")]
+        name: PathBuf,
+        /// Keep only the nodes that lead to a factor pair
+        #[arg(long)]
+        target_only: bool,
+        /// Also write a CSV file with one row per node
+        #[arg(long)]
+        csv: bool,
+        /// Stop building the tree after this many nodes
+        #[arg(long, default_value_t = 2_000)]
+        max_nodes: usize,
+    },
+    /// Compare the lifting search with trial division and Pollard's rho
+    Compare {
+        /// The number to factor
+        number: u64,
+    },
+    /// Run the lifting search in several bases and compare its cost
+    Bases {
+        /// The number to factor
+        number: u64,
+        /// Bases to try
+        #[arg(short, long, value_delimiter = ',', default_values_t = [2, 3, 6, 10, 16, 30])]
+        bases: Vec<u32>,
+    },
+}
 
-    /// Only output the matched factors in the DOT file
-    #[arg(long)]
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
+    match cli.command {
+        Command::Factor {
+            number,
+            base,
+            stats,
+        } => factor(number, base, stats),
+        Command::Tree {
+            number,
+            base,
+            name,
+            target_only,
+            csv,
+            max_nodes,
+        } => tree(number, base, &name, target_only, csv, max_nodes),
+        Command::Compare { number } => compare(number),
+        Command::Bases { number, bases } => compare_bases(number, &bases),
+    }
+}
+
+fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
+    let start: Instant = Instant::now();
+    let value: T = f();
+    (value, start.elapsed())
+}
+
+fn factor(number: u64, base: u32, stats: bool) -> Result<(), Box<dyn Error>> {
+    let lifter: Lifter = Lifter::new(number, base)?;
+    let (result, elapsed): (LiftResult, Duration) = timed(|| lifter.run());
+
+    if result.pairs.is_empty() {
+        println!("{number} is prime: no pair A × B with 2 ≤ A ≤ B.");
+    } else {
+        for (a, b) in &result.pairs {
+            println!("{a} × {b} = {number}");
+        }
+    }
+    if stats {
+        println!();
+        println!("Candidates per level (base {base}):");
+        for (index, count) in result.stats.per_level.iter().enumerate() {
+            println!("  k = {:>2}: {count}", index + 1);
+        }
+        println!("Peak: {}", result.stats.peak());
+        println!("Total: {}", result.stats.total_nodes);
+    }
+    println!("Time: {elapsed:.2?}");
+    Ok(())
+}
+
+fn tree(
+    number: u64,
+    base: u32,
+    name: &std::path::Path,
     target_only: bool,
-
-    /// Generate a CSV file with the factors
-    #[arg(long)]
     csv: bool,
+    max_nodes: usize,
+) -> Result<(), Box<dyn Error>> {
+    let lifter: Lifter = Lifter::new(number, base)?;
+    let mut tree: SearchTree = SearchTree::build(&lifter, max_nodes);
+    if tree.truncated {
+        eprintln!(
+            "Warning: the tree was cut at {max_nodes} nodes; use --max-nodes to raise the limit."
+        );
+    }
+    if target_only {
+        tree = tree.success_only();
+    }
+
+    let dot_path: PathBuf = name.with_extension("dot");
+    write_dot(&tree, &mut BufWriter::new(File::create(&dot_path)?))?;
+    println!(
+        "DOT file '{}' written ({} nodes).",
+        dot_path.display(),
+        tree.graph.node_count()
+    );
+
+    if csv {
+        let csv_path: PathBuf = name.with_extension("csv");
+        write_csv(&tree, BufWriter::new(File::create(&csv_path)?))?;
+        println!("CSV file '{}' written.", csv_path.display());
+    }
+    Ok(())
 }
 
-fn main() {
-    let cli: Cli = Cli::parse();
+fn compare(number: u64) -> Result<(), Box<dyn Error>> {
+    let lifter: Lifter = Lifter::new(number, 10)?;
+    let (lifted, lift_time): (LiftResult, Duration) = timed(|| lifter.run());
+    let ((smallest, divisions), trial_time): ((Option<u64>, u64), Duration) =
+        timed(|| trial_division(number));
+    let (rho, rho_time): (Option<u64>, Duration) = timed(|| pollard_rho(number));
 
-    let number_str: &String = &cli.number;
-
-    let number: u64 = match number_str.parse() {
-        Ok(num) => num,
-        Err(_) => {
-            eprintln!("Error: The argument must be a positive integer.");
-            std::process::exit(1);
-        }
-    };
-
-    let dot_file: String = format!("{}.dot", cli.name);
-    let csv_file: Option<String> = if cli.csv {
-        Some(format!("{}.csv", cli.name))
-    } else {
-        None
-    };
-
-    println!("The number provided is: {}", number);
-    print_number_in_reverse(number_str, &dot_file, cli.target_only, csv_file.as_deref());
+    let smallest_lifted: Option<u64> = lifted.pairs.first().map(|&(a, _)| a);
+    println!("N = {number}");
+    println!(
+        "{:<22} {:>14} {:>16} {:>12}",
+        "method", "factor", "work", "time"
+    );
+    println!(
+        "{:<22} {:>14} {:>16} {:>12.2?}",
+        "lifting (all pairs)",
+        show(smallest_lifted),
+        format!("{} nodes", lifted.stats.total_nodes),
+        lift_time
+    );
+    println!(
+        "{:<22} {:>14} {:>16} {:>12.2?}",
+        "trial division",
+        show(smallest),
+        format!("{divisions} divs"),
+        trial_time
+    );
+    println!(
+        "{:<22} {:>14} {:>16} {:>12.2?}",
+        "Pollard rho",
+        show(rho),
+        "-",
+        rho_time
+    );
+    println!();
+    println!("Note: lifting lists every pair; trial division and rho stop at the first factor.");
+    Ok(())
 }
 
-fn print_number_in_reverse(
-    number_str: &str,
-    filename: &str,
-    target_only: bool,
-    csv_filename: Option<&str>,
-) {
-    println!("\nBuilding graph for number: {}", number_str);
-    let (graph, success_path_nodes, success_path_edges) = build_graph_from_number(number_str);
-    let filtered_graph: Graph<String, EdgeWeight, Directed> = if target_only {
-        filter_success_graph(&graph, &success_path_nodes, &success_path_edges)
-    } else {
-        graph
-    };
-
-    save_graph_to_dot_file(
-        &filtered_graph,
-        filename,
-        &success_path_nodes,
-        &success_path_edges,
-        target_only,
-    )
-    .expect("Failed to write DOT file");
-    println!("DOT file '{}' generated successfully.", filename);
-
-    if let Some(csv_filename) = csv_filename {
-        save_graph_to_csv_file(&filtered_graph, csv_filename).expect("Failed to write CSV file");
+fn compare_bases(number: u64, bases: &[u32]) -> Result<(), Box<dyn Error>> {
+    println!("N = {number}");
+    println!(
+        "{:>5} {:>8} {:>14} {:>14} {:>12}",
+        "base", "levels", "peak", "total", "time"
+    );
+    for &base in bases {
+        let lifter: Lifter = Lifter::new(number, base)?;
+        let (result, elapsed): (LiftResult, Duration) = timed(|| lifter.run());
+        println!(
+            "{:>5} {:>8} {:>14} {:>14} {:>12.2?}",
+            base,
+            result.stats.per_level.len(),
+            result.stats.peak(),
+            result.stats.total_nodes,
+            elapsed
+        );
     }
+    Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::graph_builder::build_graph_from_number;
-    use petgraph::visit::EdgeRef;
-    use std::collections::HashSet;
-
-    #[test]
-    fn test_build_graph_from_number_single_digit() {
-        let (graph, success_nodes, success_edges) = build_graph_from_number("7");
-        assert!(!success_nodes.is_empty());
-        assert!(!success_edges.is_empty());
-        // Verify that product nodes for 7 are present
-        assert!(graph.node_weights().any(|w| w == "Product: 7"));
-    }
-
-    #[test]
-    fn test_build_graph_from_number_two_digits() {
-        let (graph, success_nodes, success_edges) = build_graph_from_number("32");
-        assert!(!success_nodes.is_empty());
-        assert!(!success_edges.is_empty());
-        // Verify that product nodes for 32 are present
-        assert!(graph.node_weights().any(|w| w == "Product: 32"));
-    }
-
-    #[test]
-    fn test_build_graph_from_number_no_factors() {
-        let (graph, _, _) = build_graph_from_number("19");
-        // For a number like 19, there might be intermediate nodes, but no successful paths to 19 itself
-        assert!(!graph.node_weights().any(|w| w == "Product: 19"));
-    }
-
-    #[test]
-    fn test_build_graph_from_number_repeated_digit() {
-        let (graph, success_nodes, success_edges) = build_graph_from_number("11");
-        assert!(!success_nodes.is_empty());
-        assert!(!success_edges.is_empty());
-        assert!(graph.node_weights().any(|w| w == "Product: 11"));
-    }
-
-    #[test]
-    fn test_build_graph_from_number_larger_number() {
-        let (graph, success_nodes, success_edges) = build_graph_from_number("256");
-        assert!(!success_nodes.is_empty());
-        assert!(!success_edges.is_empty());
-        // For a larger number, we should verify that the reconstructed factors are correct.
-        let mut final_factors = HashSet::new();
-        for node in success_nodes {
-            let mut q = std::collections::VecDeque::new();
-            q.push_back(vec![node]);
-
-            while let Some(path) = q.pop_front() {
-                let last_node = *path.last().unwrap();
-                let predecessors: Vec<_> = graph
-                    .edges_directed(last_node, petgraph::Direction::Incoming)
-                    .map(|edge| edge.source())
-                    .collect();
-
-                if predecessors.is_empty() {
-                    // We've reached the beginning of a path
-                    let multiplication_path: Vec<String> = path
-                        .iter()
-                        .rev()
-                        .map(|&n| graph[n].clone())
-                        .filter(|w| w.contains('*'))
-                        .collect();
-                    if !multiplication_path.is_empty() {
-                        let reconstructed =
-                            factor_reconstruction::reconstruct_factors(&multiplication_path);
-                        final_factors.extend(reconstructed);
-                    }
-                } else {
-                    for predecessor in predecessors {
-                        let mut new_path = path.clone();
-                        new_path.push(predecessor);
-                        q.push_back(new_path);
-                    }
-                }
-            }
-        }
-
-        assert!(!final_factors.is_empty());
-        assert!(final_factors.iter().any(|(a, b)| a * b == 256));
-    }
-
-    #[test]
-    fn test_build_graph_from_number_zero() {
-        let (graph, success_nodes, success_edges) = build_graph_from_number("0");
-        assert!(!success_nodes.is_empty());
-        assert!(!success_edges.is_empty());
-        assert!(graph.node_weights().any(|w| w == "Product: 0"));
-    }
+fn show(value: Option<u64>) -> String {
+    value.map_or_else(|| "prime".to_string(), |v| v.to_string())
 }
