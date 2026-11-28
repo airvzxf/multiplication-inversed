@@ -38,7 +38,8 @@ first one. The tests check it against trial division for every `N` below
 
 The low digits never rule a candidate out. When `N` ends in 1, 3, 7 or 9,
 every `A` ending in 1, 3, 7 or 9 has exactly one partner `B` that matches the
-low digits of `N`, so level `k` keeps `4 · 10ᵏ⁻¹` candidates:
+low digits of `N`, so level `k` keeps `4 · 10ᵏ⁻¹` candidates until the size
+bounds start to cut:
 
 ```text
 $ multiplication-inversed factor 100160063 --stats
@@ -46,38 +47,43 @@ $ multiplication-inversed factor 100160063 --stats
   k = 1: 4
   k = 2: 40
   k = 3: 400
-  k = 4: 4000      ← peak, about 0.4·√N
-  k = 5: 1310
-  k = 6: 202
-  k = 7: 27
-  k = 8: 2
+  k = 4: 2768      ← peak, about 0.28·√N
+  k = 5: 3
 ```
 
-Only the size bounds prune, and they only start near half of the digits. The
-widest level holds about `0.4·√N` candidates, which is the number of divisors
-that trial division tries when it skips even numbers and multiples of 5.
-The search is trial division reached from the other end: exponential in the
-number of digits, about ten times more work for every two more digits.
+Two size bounds prune near half of the digits. The larger factor is never
+below `⌈√N⌉`, so `B` is bounded from the first value of its residue class
+from there, which cuts the widest level by about 30 %. And once
+`A mod bᵏ + bᵏ > √N`, `A` has no value left but its residue: the node has
+already tested it, and its subtree, which would only lift more digits of `B`,
+is skipped.
+
+The widest level still holds a fixed fraction of `√N` candidates, the same
+order as the divisors that trial division tries when it skips even numbers
+and multiples of 5. The search is trial division reached from the other end:
+exponential in the number of digits, about ten times more work for every two
+more digits.
 
 Measured with `compare` (one run, release build) on semiprimes `p·q` with
 `p` and `q` of similar size:
 
 | N | digits | lifting nodes | trial divisions | lifting | trial division | Pollard rho |
 |---|---:|---:|---:|---:|---:|---:|
-| 1009 × 1013             | 7  | 595         | 405         | 60 µs   | 1.7 µs | 2.4 µs |
-| 10007 × 10009           | 9  | 5 985       | 4 004       | 1.2 ms  | 14 µs  | 5.1 µs |
-| 100003 × 100003         | 11 | 60 487      | 40 003      | 8.2 ms  | 0.37 ms | 41 µs |
-| 1000003 × 1000033       | 13 | 602 564     | 400 003     | 92 ms   | 5 ms   | 63 µs  |
-| 10000019 × 11428591     | 15 | 6 216 903   | 4 000 009   | 0.85 s  | 38 ms  | 0.34 ms |
-| 1000000007 × 1142857171 | 19 | 621 808 772 | 400 000 004 | 172 s   | 12 s   | 7.5 ms |
+| 1009 × 1013             | 7  | 329         | 405         | 30 µs   | 1.5 µs | 2.4 µs |
+| 10007 × 10009           | 9  | 3 215       | 4 004       | 0.28 ms | 11 µs  | 3.8 µs |
+| 100003 × 100003         | 11 | 32 159      | 40 003      | 3.1 ms  | 0.33 ms | 41 µs |
+| 1000003 × 1000033       | 13 | 321 743     | 400 003     | 34 ms   | 3.7 ms | 54 µs  |
+| 10000019 × 11428591     | 15 | 3 730 397   | 4 000 009   | 0.39 s  | 35 ms  | 0.37 ms |
+| 1000000007 × 1142857171 | 19 | 373 026 349 | 400 000 004 | 39 s    | 3.6 s  | 2.5 ms |
 
-The lifting search visits about 1.5 times as many nodes as trial division
-makes divisions, and each node costs more than a division. Pollard's rho grows
+The lifting search visits slightly fewer nodes than trial division makes
+divisions, but each node costs about ten times more than a division, and it
+lists every pair instead of stopping at the first factor. Pollard's rho grows
 like `N^¼` and leaves both far behind.
 
 The base changes only the constant, not the growth: the widest level is about
-`φ(b)/b · √N`, so base 30 (8 of 30 residues kept) is the cheapest of the
-common ones and base 2 or 16 (1 of 2) the most expensive.
+`0.6–0.7 · φ(b)/b · √N`, so base 30 (8 of 30 residues kept) is the cheapest
+of the common ones and bases 2, 3 and 16 the most expensive.
 
 ## Usage
 

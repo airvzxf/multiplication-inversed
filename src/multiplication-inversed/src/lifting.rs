@@ -42,6 +42,13 @@
 //! * the lower bound of `A` is above `√N` (we only list pairs with `A ≤ B`), or
 //! * the product of both lower bounds is above `N`.
 //!
+//! The larger factor is never below `⌈√N⌉`, so the lower bound of `B` is the
+//! first value of its residue class from `⌈√N⌉` up, not the residue itself.
+//!
+//! A node also stops when `A` has no value left but its residue: when
+//! `a + bᵏ > √N`, the only possible `A` is `a`, and the divisibility test at
+//! that node has already decided it.
+//!
 //! # The carry
 //!
 //! Each candidate also keeps `carry = (N − A·B) / bᵏ`, which is exact. It is
@@ -154,6 +161,8 @@ pub struct Lifter {
     n: u128,
     base: u128,
     sqrt_n: u128,
+    /// `⌈√N⌉`: the larger factor `B` is never below it.
+    ceil_sqrt_n: u128,
     max_level: u32,
     /// `solutions[a0 * base + r]` lists every `db` with `a0·db ≡ r (mod base)`.
     solutions: Vec<Vec<u128>>,
@@ -179,6 +188,7 @@ impl Lifter {
             n: u128::from(n),
             base: u128::from(base),
             sqrt_n: u128::from(n.isqrt()),
+            ceil_sqrt_n: u128::from(ceil_sqrt(n)),
             max_level: digit_count(n, base),
             solutions: solution_table(base),
         })
@@ -218,7 +228,7 @@ impl Lifter {
 
     /// Appends the valid candidates one level below `node` to `out`.
     pub fn push_children(&self, node: &Candidate, out: &mut Vec<Candidate>) {
-        if node.level >= self.max_level {
+        if node.level >= self.max_level || self.a_is_determined(node) {
             return;
         }
         let m: u128 = node.modulus;
@@ -248,7 +258,7 @@ impl Lifter {
                     continue;
                 }
                 let b: u128 = node.b + db * m;
-                if lower_a * lower_bound(b, next_m) > self.n {
+                if lower_a * self.lower_b(b, next_m) > self.n {
                     continue;
                 }
                 let shifted: i128 = partial - signed(db * a);
@@ -261,6 +271,28 @@ impl Lifter {
                     carry: shifted / base,
                 });
             }
+        }
+    }
+
+    /// Whether `A` has no value left but `node.a` itself.
+    ///
+    /// Every larger value with the same residue is at least `a + modulus`.
+    /// When that is above `√N`, `completed_pair` has already tested the only
+    /// possible `A`, and lifting more digits of `B` would only repeat it.
+    fn a_is_determined(&self, node: &Candidate) -> bool {
+        node.a >= 2 && node.a + node.modulus > self.sqrt_n
+    }
+
+    /// The smallest `B` with residue `r` modulo `m`.
+    ///
+    /// `A ≤ B` and `A·B = N` put `B` at `⌈√N⌉` or above, so the bound is the
+    /// first value of the residue class from there.
+    fn lower_b(&self, r: u128, m: u128) -> u128 {
+        let floor: u128 = self.ceil_sqrt_n.max(2);
+        if r >= floor {
+            r
+        } else {
+            r + (floor - r).div_ceil(m) * m
         }
     }
 
@@ -338,6 +370,12 @@ fn solution_table(base: u32) -> Vec<Vec<u128>> {
 /// The smallest value a factor (≥ 2) can take when its residue is `r` modulo `m`.
 fn lower_bound(r: u128, m: u128) -> u128 {
     if r >= 2 { r } else { r + m }
+}
+
+/// `⌈√n⌉`.
+fn ceil_sqrt(n: u64) -> u64 {
+    let root: u64 = n.isqrt();
+    if root * root == n { root } else { root + 1 }
 }
 
 /// How many digits `n` has in `base`.
@@ -466,6 +504,38 @@ mod tests {
         // 5·db ends in 0 or 5 only: five digits each.
         assert_eq!(table[5 * 10].len(), 5);
         assert!(table[5 * 10 + 1].is_empty(), "5·db never ends in 1");
+    }
+
+    #[test]
+    fn determined_factor_stops_the_search() {
+        // √N ≈ 10008: with 5 digits fixed, A is already decided, so no node
+        // goes past level 5 (before this cut, levels 6 to 8 lifted B only).
+        let result: LiftResult = factor_pairs(100_160_063, 10).unwrap();
+        assert_eq!(result.pairs, vec![(10_007, 10_009)]);
+        assert_eq!(result.stats.per_level, vec![4, 40, 400, 2768, 3]);
+    }
+
+    #[test]
+    fn lower_bound_of_b_starts_at_the_square_root() {
+        let lifter: Lifter = Lifter::new(100, 10).unwrap();
+        // ⌈√100⌉ = 10: residue 3 mod 10 starts at 13, residue 0 at 10.
+        assert_eq!(lifter.lower_b(3, 10), 13);
+        assert_eq!(lifter.lower_b(0, 10), 10);
+        assert_eq!(lifter.lower_b(42, 100), 42);
+        // ⌈√2⌉ = 2, and a factor is never 0 or 1.
+        let small: Lifter = Lifter::new(2, 10).unwrap();
+        assert_eq!(small.lower_b(1, 10), 11);
+        assert_eq!(small.lower_b(2, 10), 2);
+    }
+
+    #[test]
+    fn ceil_sqrt_works() {
+        assert_eq!(ceil_sqrt(2), 2);
+        assert_eq!(ceil_sqrt(4), 2);
+        assert_eq!(ceil_sqrt(5), 3);
+        // 10007² < N < 10008² = N + 1.
+        assert_eq!(ceil_sqrt(100_160_063), 10_008);
+        assert_eq!(ceil_sqrt(u64::MAX), 1 << 32);
     }
 
     #[test]
