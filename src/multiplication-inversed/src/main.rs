@@ -162,12 +162,12 @@ fn tree(
 
 fn compare(number: u64) -> Result<(), Box<dyn Error>> {
     let lifter: Lifter = Lifter::new(number, 10)?;
-    let (lifted, lift_time): (LiftResult, Duration) = timed(|| lifter.run());
+    let (lift_result, lift_time): (LiftResult, Duration) = timed(|| lifter.run());
     let ((smallest, divisions), trial_time): ((Option<u64>, u64), Duration) =
         timed(|| trial_division(number));
     let (rho, rho_time): (Option<u64>, Duration) = timed(|| pollard_rho(number));
 
-    let smallest_lifted: Option<u64> = lifted.pairs.first().map(|&(a, _)| a);
+    let smallest_lifted: Option<u64> = lift_result.pairs.first().map(|&(a, _)| a);
     println!("N = {number}");
     println!(
         "{:<22} {:>14} {:>16} {:>12}",
@@ -177,7 +177,7 @@ fn compare(number: u64) -> Result<(), Box<dyn Error>> {
         "{:<22} {:>14} {:>16} {:>12.2?}",
         "lifting (all pairs)",
         show(smallest_lifted),
-        format!("{} nodes", lifted.stats.total_nodes),
+        format!("{} nodes", lift_result.stats.total_nodes),
         lift_time
     );
     println!(

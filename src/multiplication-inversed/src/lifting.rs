@@ -149,6 +149,8 @@ pub struct LiftResult {
 /// The digit-lifting search for one number in one base.
 #[derive(Debug, Clone)]
 pub struct Lifter {
+    number: u64,
+    radix: u32,
     n: u128,
     base: u128,
     sqrt_n: u128,
@@ -172,6 +174,8 @@ impl Lifter {
             return Err(LiftError::InvalidBase(base));
         }
         Ok(Self {
+            number: n,
+            radix: base,
             n: u128::from(n),
             base: u128::from(base),
             sqrt_n: u128::from(n.isqrt()),
@@ -195,13 +199,13 @@ impl Lifter {
     /// The number being factored.
     #[must_use]
     pub fn number(&self) -> u64 {
-        u64::try_from(self.n).expect("N comes from a u64")
+        self.number
     }
 
     /// The base used for the digits.
     #[must_use]
     pub fn base(&self) -> u32 {
-        u32::try_from(self.base).expect("the base comes from a u32")
+        self.radix
     }
 
     /// The valid candidates one level below `node`, after pruning.
@@ -263,13 +267,10 @@ impl Lifter {
     /// The factor pair completed by this node, if its `A` divides `N`.
     #[must_use]
     pub fn completed_pair(&self, node: &Candidate) -> Option<(u64, u64)> {
-        let a: u128 = node.a;
-        if a >= 2 && a <= self.sqrt_n && self.n.is_multiple_of(a) {
-            // Both are divisors of N, which comes from a u64.
-            Some((
-                u64::try_from(a).expect("a divisor of N fits in u64"),
-                u64::try_from(self.n / a).expect("a divisor of N fits in u64"),
-            ))
+        // An `A` too large for a u64 is larger than N, so it cannot divide it.
+        let a: u64 = u64::try_from(node.a).ok()?;
+        if a >= 2 && u128::from(a) <= self.sqrt_n && self.number.is_multiple_of(a) {
+            Some((a, self.number / a))
         } else {
             None
         }
@@ -376,7 +377,7 @@ mod tests {
     #[test]
     fn no_false_positive_for_13() {
         // The old reconstruction returned 3×71, 7×59 and 9×57 here.
-        assert!(pairs(13).is_empty());
+        assert!(pairs(13).is_empty(), "13 is prime");
     }
 
     #[test]
@@ -411,9 +412,9 @@ mod tests {
         let lifter: Lifter = Lifter::new(n, 10).unwrap();
         // Only check that the first levels work without overflow.
         let first: Vec<Candidate> = lifter.children(&lifter.root());
-        assert!(!first.is_empty());
+        assert!(!first.is_empty(), "the root has no children");
         for c in &first {
-            assert!(!lifter.children(c).is_empty());
+            assert!(!lifter.children(c).is_empty(), "{c:?} has no children");
         }
     }
 
@@ -464,7 +465,7 @@ mod tests {
         }
         // 5·db ends in 0 or 5 only: five digits each.
         assert_eq!(table[5 * 10].len(), 5);
-        assert!(table[5 * 10 + 1].is_empty());
+        assert!(table[5 * 10 + 1].is_empty(), "5·db never ends in 1");
     }
 
     #[test]
@@ -485,7 +486,7 @@ mod tests {
         let mut level: Vec<Candidate> = vec![lifter.root()];
         for _ in 0..3 {
             level = level.iter().flat_map(|c| lifter.children(c)).collect();
-            assert!(!level.is_empty());
+            assert!(!level.is_empty(), "a level of the search is empty");
             for c in &level {
                 let product: i128 = i128::try_from(c.a * c.b).unwrap();
                 let modulus: i128 = i128::try_from(c.modulus).unwrap();
