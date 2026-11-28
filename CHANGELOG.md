@@ -15,6 +15,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Release archives carry a signed build attestation; check it with
   `gh attestation verify <archive> --repo airvzxf/multiplication-inversed`.
 
+### Changed
+
+- The workflows pin each GitHub Action to a commit SHA instead of a tag.
+
 ## [0.4.0] - 2026-11-28
 
 ### Added
