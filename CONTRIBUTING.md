@@ -78,7 +78,11 @@ build without uploading.
 history, and the checks must pass before a merge.
 
 Dependabot (`.github/dependabot.yml`) opens weekly pull requests for Cargo
-dependencies and GitHub Actions.
+dependencies and GitHub Actions. The workflows pin every action to a commit
+SHA, with the version in a comment (`@<sha> # v7.0.1`); Dependabot updates
+both. `dtolnay/rust-toolchain` has no releases, so it is pinned to a commit
+of its `master` branch and takes the toolchain from `with: toolchain:`;
+Dependabot does not update it, so move that SHA by hand now and then.
 
 ## Changelog
 
