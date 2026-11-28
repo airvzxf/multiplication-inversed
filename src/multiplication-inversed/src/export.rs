@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Writes a [`SearchTree`] as Graphviz DOT or as CSV.
 
 use crate::search_tree::{SearchTree, TreeNode, format_digits};

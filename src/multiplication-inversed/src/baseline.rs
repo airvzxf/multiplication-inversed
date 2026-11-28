@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Reference algorithms to check and measure the digit-lifting search.
 //!
 //! * Trial division: the oracle for the tests, and the method the lifting

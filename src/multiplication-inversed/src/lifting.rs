@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Inverse multiplication, digit by digit, starting from the units.
 //!
 //! Given `N`, we look for every pair `A × B = N` (with `2 ≤ A ≤ B`) by fixing

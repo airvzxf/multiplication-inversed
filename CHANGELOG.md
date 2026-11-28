@@ -6,6 +6,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The project is now free software under the GNU Affero General Public
+  License, version 3 or later (`AGPL-3.0-or-later`), instead of a
+  proprietary license. `Cargo.toml` declares the SPDX identifier, and
+  contributions are welcome under the same terms.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added

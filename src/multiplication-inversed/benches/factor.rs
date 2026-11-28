@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Lifting search vs trial division vs Pollard's rho on semiprimes p·q with
 //! p and q of similar size (the hardest case for the first two).
 
