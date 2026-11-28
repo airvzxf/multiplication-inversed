@@ -10,6 +10,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - `SECURITY.md`: report vulnerabilities privately through GitHub. Issue
   forms for bugs and feature requests, and a pull request template.
+- `CODE_OF_CONDUCT.md`: the Contributor Covenant 2.1, with an e-mail
+  address for reports.
 
 ## [0.4.0] - 2026-11-28
 

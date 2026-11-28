@@ -162,7 +162,7 @@ cargo deny check               # advisories and licenses of the dependencies
 cargo bench --bench factor     # criterion: lifting, trial division, rho
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the hooks and CI, and [CHANGELOG.md](CHANGELOG.md) for the release history.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the hooks and CI, [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for how we treat each other, and [CHANGELOG.md](CHANGELOG.md) for the release history.
 
 ## License
 
