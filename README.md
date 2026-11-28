@@ -93,6 +93,37 @@ of the common ones and bases 2, 3 and 16 the most expensive.
 
 ## Usage
 
+### Prebuilt binaries
+
+Each [release](https://github.com/airvzxf/multiplication-inversed/releases/latest)
+has an archive for Linux and macOS (x86_64 and aarch64) and for Windows
+(x86_64), each with a `.sha256` file:
+
+```sh
+V=v0.3.0
+T=x86_64-unknown-linux-gnu   # or aarch64-unknown-linux-gnu,
+                             # x86_64-apple-darwin, aarch64-apple-darwin
+A=multiplication-inversed-$V-$T.tar.gz
+U=https://github.com/airvzxf/multiplication-inversed/releases/download/$V
+curl -LO "$U/$A" -LO "$U/$A.sha256"
+sha256sum -c "$A.sha256"     # macOS: shasum -a 256 -c "$A.sha256"
+tar xzf "$A"
+B=./multiplication-inversed-$V-$T/multiplication-inversed
+```
+
+On Windows, take `multiplication-inversed-$V-x86_64-pc-windows-msvc.zip`
+and check it with `Get-FileHash` in PowerShell against the `.sha256` file.
+
+- **macOS**: the binaries are not signed, so Gatekeeper blocks the first
+  run. Remove the quarantine flag after you check the hash:
+  `xattr -d com.apple.quarantine "$B"`.
+- **Windows**: the console shows `×` correctly. Redirected output (a file
+  or a pipe) is UTF-8, so a program that reads it with a code page that is
+  not UTF-8, such as a PowerShell pipe, may show `×` wrongly; run
+  `chcp 65001` first.
+
+### From source
+
 ```sh
 cd src/multiplication-inversed
 cargo build --release
