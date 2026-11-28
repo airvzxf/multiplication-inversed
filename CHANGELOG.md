@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-27
+
 ### Added
 
 - CI workflow: format, clippy, tests, benchmark build and an MSRV check on
@@ -64,5 +66,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - First graph-based version (not tagged).
 
-[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/airvzxf/multiplication-inversed/releases/tag/v0.2.0
