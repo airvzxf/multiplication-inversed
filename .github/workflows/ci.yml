@@ -80,3 +80,32 @@ jobs:
         with:
           workspaces: src/multiplication-inversed
       - run: cargo check --all-targets --locked
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    # Informative: the numbers go to the step summary and never fail CI.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/multiplication-inversed
+      - run: cargo llvm-cov --all-targets --locked --json --summary-only --output-path coverage.json
+      - name: Summary
+        run: |
+          {
+            echo "## Test coverage"
+            echo
+            echo "| | Covered | Total | % |"
+            echo "|---|---:|---:|---:|"
+            jq -r '.data[0].totals | to_entries[]
+              | select(.key == "lines" or .key == "functions" or .key == "regions")
+              | "| \(.key) | \(.value.covered) | \(.value.count) | \(.value.percent * 10 | round / 10) |"' coverage.json
+          } >> "$GITHUB_STEP_SUMMARY"
