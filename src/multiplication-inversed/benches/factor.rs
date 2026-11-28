@@ -6,7 +6,7 @@ use multiplication_inversed::baseline::{pollard_rho, trial_division};
 use multiplication_inversed::lifting::factor_pairs;
 use std::hint::black_box;
 
-const SEMIPRIMES: [(&str, u64); 4] = [
+const SEMIPRIMES: [(&str, u128); 4] = [
     ("6 digits", 1_009 * 1_013),
     ("8 digits", 10_007 * 10_009),
     ("10 digits", 100_003 * 100_019),
@@ -23,7 +23,7 @@ fn bench(c: &mut Criterion) {
             b.iter(|| trial_division(black_box(n)));
         });
         group.bench_with_input(BenchmarkId::new("pollard_rho", name), &n, |b, &n| {
-            b.iter(|| pollard_rho(black_box(n)));
+            b.iter(|| pollard_rho(black_box(u64::try_from(n).unwrap())));
         });
     }
     group.finish();

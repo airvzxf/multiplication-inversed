@@ -4,9 +4,11 @@
 //!   search turns out to be equivalent to.
 //! * Pollard's rho (Brent's variant): a classic fast method, to show the gap.
 
+use crate::lifting::Word;
+
 /// Every pair `(A, B)` with `2 ≤ A ≤ B` and `A·B = n`, sorted by `A`.
 #[must_use]
-pub fn all_factor_pairs(n: u64) -> Vec<(u64, u64)> {
+pub fn all_factor_pairs(n: u128) -> Vec<(u128, u128)> {
     (2..=n.isqrt())
         .filter(|d| n.is_multiple_of(*d))
         .map(|d| (d, n / d))
@@ -17,36 +19,47 @@ pub fn all_factor_pairs(n: u64) -> Vec<(u64, u64)> {
 /// divisions it took. Returns `None` when `n` is prime (or below 2).
 ///
 /// Only 2, 3, 5 and numbers ending in 1, 3, 7 or 9 are tried, the same digits
-/// the lifting search keeps for the units.
+/// the lifting search keeps for the units. The divisions run on `u64` when
+/// `n` fits in it.
 #[must_use]
-pub fn trial_division(n: u64) -> (Option<u64>, u64) {
+pub fn trial_division(n: u128) -> (Option<u128>, u64) {
+    match u64::try_from(n) {
+        Ok(narrow) => trial_division_in(narrow),
+        Err(_) => trial_division_in(n),
+    }
+}
+
+fn trial_division_in<W: Word>(n: W) -> (Option<u128>, u64) {
+    let zero: W = W::ZERO;
     let mut divisions: u64 = 0;
-    if n < 4 {
+    if n < W::from_u32(4) {
         return (None, divisions);
     }
     for p in [2, 3, 5] {
+        let p: W = W::from_u32(p);
         divisions += 1;
-        if n.is_multiple_of(p) {
-            return (if n == p { None } else { Some(p) }, divisions);
+        if n % p == zero {
+            return (if n == p { None } else { Some(p.to_u128()) }, divisions);
         }
     }
-    let limit: u64 = n.isqrt();
-    let mut base: u64 = 0;
+    let limit: W = n.isqrt();
+    let ten: W = W::from_u32(10);
+    let mut base: W = zero;
     loop {
         for offset in [1, 3, 7, 9] {
-            let d: u64 = base + offset;
-            if d < 7 {
+            let d: W = base + W::from_u32(offset);
+            if d < W::from_u32(7) {
                 continue;
             }
             if d > limit {
                 return (None, divisions);
             }
             divisions += 1;
-            if n.is_multiple_of(d) {
-                return (Some(d), divisions);
+            if n % d == zero {
+                return (Some(d.to_u128()), divisions);
             }
         }
-        base += 10;
+        base = base + ten;
     }
 }
 
@@ -185,6 +198,9 @@ mod tests {
         assert_eq!(trial_division(97).0, None);
         assert_eq!(trial_division(2).0, None);
         assert_eq!(trial_division(100_160_063).0, Some(10_007));
+        // Above u64 the divisions run on u128.
+        assert_eq!(trial_division(7 * (1_u128 << 64)).0, Some(2));
+        assert_eq!(trial_division(7 * ((1_u128 << 64) + 1)).0, Some(7));
     }
 
     #[test]
