@@ -17,13 +17,13 @@ fn bench(c: &mut Criterion) {
     let mut group = c.benchmark_group("semiprime");
     for (name, n) in SEMIPRIMES {
         group.bench_with_input(BenchmarkId::new("lifting", name), &n, |b, &n| {
-            b.iter(|| factor_pairs(black_box(n), 10))
+            b.iter(|| factor_pairs(black_box(n), 10));
         });
         group.bench_with_input(BenchmarkId::new("trial_division", name), &n, |b, &n| {
-            b.iter(|| trial_division(black_box(n)))
+            b.iter(|| trial_division(black_box(n)));
         });
         group.bench_with_input(BenchmarkId::new("pollard_rho", name), &n, |b, &n| {
-            b.iter(|| pollard_rho(black_box(n)))
+            b.iter(|| pollard_rho(black_box(n)));
         });
     }
     group.finish();

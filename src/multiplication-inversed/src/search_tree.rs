@@ -136,8 +136,10 @@ pub fn format_digits(mut value: u128, base: u32, width: u32) -> String {
     let base: u128 = u128::from(base);
     let mut digits: Vec<char> = Vec::with_capacity(width as usize);
     for _ in 0..width {
-        let digit: u32 = u32::try_from(value % base).expect("a digit is below the base");
-        digits.push(char::from_digit(digit, 36).unwrap_or('?'));
+        let digit: Option<char> = u32::try_from(value % base)
+            .ok()
+            .and_then(|digit: u32| char::from_digit(digit, 36));
+        digits.push(digit.unwrap_or('?'));
         value /= base;
     }
     digits.iter().rev().collect()

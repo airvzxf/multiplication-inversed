@@ -23,6 +23,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `N = u64::MAX`.
 - Public functions that only compute a value are `#[must_use]`, and the ones
   that return `Result` document their errors.
+- The code passes `clippy::pedantic`, which `Cargo.toml` now enables, so CI
+  rejects new pedantic warnings.
 
 ## [0.2.0] - 2026-11-27
 

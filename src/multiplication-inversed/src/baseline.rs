@@ -112,7 +112,12 @@ fn gcd(mut a: u64, mut b: u64) -> u64 {
 /// A non-trivial factor of `n` with Pollard's rho (Brent's variant).
 /// Returns `None` when `n` is prime or below 4.
 #[must_use]
+#[allow(
+    clippy::many_single_char_names,
+    reason = "the names follow the usual notation of Brent's algorithm"
+)]
 pub fn pollard_rho(n: u64) -> Option<u64> {
+    const BATCH: u64 = 128;
     if n < 4 || is_prime(n) {
         return None;
     }
@@ -127,7 +132,6 @@ pub fn pollard_rho(n: u64) -> Option<u64> {
         let mut g: u64 = 1;
         let mut x: u64 = y;
         let mut ys: u64 = y;
-        const BATCH: u64 = 128;
         while g == 1 {
             x = y;
             for _ in 0..r {
@@ -169,7 +173,7 @@ mod tests {
     #[test]
     fn all_factor_pairs_works() {
         assert_eq!(all_factor_pairs(12), vec![(2, 6), (3, 4)]);
-        assert!(all_factor_pairs(13).is_empty());
+        assert!(all_factor_pairs(13).is_empty(), "13 is prime");
         assert_eq!(all_factor_pairs(4), vec![(2, 2)]);
     }
 

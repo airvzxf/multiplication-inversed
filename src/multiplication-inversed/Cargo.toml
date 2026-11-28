@@ -24,3 +24,6 @@ harness = false
 
 [profile.test]
 opt-level = 2
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
