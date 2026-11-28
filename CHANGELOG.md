@@ -20,6 +20,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   proprietary license. `Cargo.toml` declares the SPDX identifier, and
   contributions are welcome under the same terms.
 
+### Fixed
+
+- The CLI no longer panics when its output is closed early, as in
+  `factor 720 | head -1`: it stops writing and exits with status 0.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added

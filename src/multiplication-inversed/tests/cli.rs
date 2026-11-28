@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output, Stdio};
 
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_multiplication-inversed"))
@@ -286,4 +286,19 @@ fn compare_notes_when_lifting_runs_on_more_threads() {
     let four: String = stdout(&run(&["compare", "221", "--jobs", "4"]));
     assert!(!one.contains(note), "{one}");
     assert!(four.contains(note), "{four}");
+}
+
+#[test]
+fn a_closed_stdout_ends_quietly() {
+    // Like `factor 720 | head -0`: the reader is gone before the first line.
+    let mut child: Child = Command::new(env!("CARGO_BIN_EXE_multiplication-inversed"))
+        .args(["factor", "720"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the binary runs");
+    drop(child.stdout.take());
+    let output: Output = child.wait_with_output().expect("the binary ends");
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
 }
