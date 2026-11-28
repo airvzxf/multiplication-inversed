@@ -54,7 +54,8 @@ pub fn write_dot<W: Write>(tree: &SearchTree, out: &mut W) -> io::Result<()> {
             writeln!(out, "    n{} -> n{}{style};", from.index(), to.index())?;
         }
     }
-    writeln!(out, "}}")
+    writeln!(out, "}}")?;
+    out.flush()
 }
 
 /// Writes one row per node: id, parent, level, both residues, the carry, and flags.
@@ -112,6 +113,25 @@ mod tests {
 
     fn tree() -> SearchTree {
         SearchTree::build(&Lifter::new(221, 10).unwrap(), 1_000)
+    }
+
+    /// Takes every write, then fails on flush, like a full disk.
+    struct FailingFlush;
+
+    impl Write for FailingFlush {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::other("disk full"))
+        }
+    }
+
+    #[test]
+    fn dot_reports_a_failed_flush() {
+        let err: io::Error = write_dot(&tree(), &mut FailingFlush).unwrap_err();
+        assert_eq!(err.to_string(), "disk full");
     }
 
     #[test]

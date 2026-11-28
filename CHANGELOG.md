@@ -6,6 +6,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `tree` marked as completed every node whose `A` divides `N`, even when
+  its `B` residue did not match `N / A` or its `A` only gained a leading
+  zero. Now only the node that completes a pair is green in the DOT, is a
+  completed row in the CSV, and is kept by `--target-only`.
+- Pollard's rho in `compare` no longer overflows when `N` is above 2^63:
+  the step `x² + c mod N` adds in 128 bits.
+- `tree` reports an error when the DOT file cannot be written to the end
+  (a full disk, for example), instead of saying it was written.
+
 ### Changed
 
 - Only builds of a release tag get a build attestation, no longer the test

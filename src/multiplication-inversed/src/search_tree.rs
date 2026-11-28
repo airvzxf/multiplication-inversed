@@ -174,6 +174,28 @@ mod tests {
     }
 
     #[test]
+    fn only_the_node_that_completes_a_pair_is_marked() {
+        // 100 = 2·50 = 4·25: units 2·5 and 2·0 both have A = 2, but only the
+        // one whose B is 50 mod 10 completes 2·50.
+        let lifter: Lifter = Lifter::new(100, 10).unwrap();
+        let tree: SearchTree = SearchTree::build(&lifter, 10_000);
+        for node in tree.graph.node_weights() {
+            if let Some((a, b)) = node.completed {
+                let c: &Candidate = &node.candidate;
+                assert_eq!((c.a, c.b), (a % c.modulus, b % c.modulus), "{c:?}");
+                assert!(c.a >= c.modulus / 10, "leading zero marked: {c:?}");
+            }
+        }
+        let marked: usize = tree
+            .graph
+            .node_weights()
+            .filter(|n| n.completed.is_some())
+            .count();
+        assert_eq!(marked, tree.pairs().len());
+        assert_eq!(tree.pairs(), lifter.run().pairs);
+    }
+
+    #[test]
     fn tree_is_cut_at_the_limit() {
         let lifter: Lifter = Lifter::new(100_160_063, 10).unwrap();
         let tree: SearchTree = SearchTree::build(&lifter, 50);

@@ -248,11 +248,21 @@ impl Lifter {
         out.extend(children.iter().map(Node::candidate));
     }
 
-    /// The factor pair completed by this node, if its `A` divides `N`.
+    /// The factor pair completed by this node.
+    ///
+    /// That is when its `A` divides `N`, its `B` is `N / A` modulo
+    /// `base^level`, and the digit fixed last made `A` new (not a leading
+    /// zero added to an `A` seen at the level above).
     #[must_use]
     pub fn completed_pair(&self, node: &Candidate) -> Option<(u128, u128)> {
         let a: u128 = node.a;
-        if a >= 2 && a <= self.sqrt_n && self.number.is_multiple_of(a) {
+        let fresh: bool = node.level > 0 && a >= node.modulus / u128::from(self.base());
+        if fresh
+            && a >= 2
+            && a <= self.sqrt_n
+            && self.number.is_multiple_of(a)
+            && node.b == (self.number / a) % node.modulus
+        {
             Some((a, self.number / a))
         } else {
             None
