@@ -5,6 +5,7 @@
 //! * Pollard's rho (Brent's variant): a classic fast method, to show the gap.
 
 /// Every pair `(A, B)` with `2 ≤ A ≤ B` and `A·B = n`, sorted by `A`.
+#[must_use]
 pub fn all_factor_pairs(n: u64) -> Vec<(u64, u64)> {
     (2..=n.isqrt())
         .filter(|d| n.is_multiple_of(*d))
@@ -17,6 +18,7 @@ pub fn all_factor_pairs(n: u64) -> Vec<(u64, u64)> {
 ///
 /// Only 2, 3, 5 and numbers ending in 1, 3, 7 or 9 are tried, the same digits
 /// the lifting search keeps for the units.
+#[must_use]
 pub fn trial_division(n: u64) -> (Option<u64>, u64) {
     let mut divisions: u64 = 0;
     if n < 4 {
@@ -49,7 +51,8 @@ pub fn trial_division(n: u64) -> (Option<u64>, u64) {
 }
 
 fn mul_mod(a: u64, b: u64, m: u64) -> u64 {
-    ((u128::from(a) * u128::from(b)) % u128::from(m)) as u64
+    let product: u128 = u128::from(a) * u128::from(b);
+    u64::try_from(product % u128::from(m)).expect("a remainder below m fits in u64")
 }
 
 fn pow_mod(mut base: u64, mut exp: u64, m: u64) -> u64 {
@@ -66,6 +69,7 @@ fn pow_mod(mut base: u64, mut exp: u64, m: u64) -> u64 {
 }
 
 /// Deterministic Miller–Rabin for every `u64`.
+#[must_use]
 pub fn is_prime(n: u64) -> bool {
     const WITNESSES: [u64; 12] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
     if n < 2 {
@@ -107,6 +111,7 @@ fn gcd(mut a: u64, mut b: u64) -> u64 {
 
 /// A non-trivial factor of `n` with Pollard's rho (Brent's variant).
 /// Returns `None` when `n` is prime or below 4.
+#[must_use]
 pub fn pollard_rho(n: u64) -> Option<u64> {
     if n < 4 || is_prime(n) {
         return None;

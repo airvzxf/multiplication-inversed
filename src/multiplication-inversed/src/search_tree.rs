@@ -36,6 +36,7 @@ pub struct SearchTree {
 
 impl SearchTree {
     /// Builds the tree level by level, stopping after `max_nodes` nodes.
+    #[must_use]
     pub fn build(lifter: &Lifter, max_nodes: usize) -> Self {
         let mut graph: DiGraph<TreeNode, ()> = DiGraph::new();
         let root: NodeIndex = graph.add_node(TreeNode {
@@ -73,6 +74,7 @@ impl SearchTree {
     }
 
     /// The tree with only the nodes that lead to a factor pair.
+    #[must_use]
     pub fn success_only(&self) -> Self {
         let graph: DiGraph<TreeNode, ()> = self.graph.filter_map(
             |index, node| self.success.contains(&index).then(|| node.clone()),
@@ -97,6 +99,7 @@ impl SearchTree {
     }
 
     /// The pairs completed inside the tree, sorted and without duplicates.
+    #[must_use]
     pub fn pairs(&self) -> Vec<(u64, u64)> {
         let mut pairs: Vec<(u64, u64)> = self
             .graph
@@ -128,11 +131,12 @@ fn success_nodes(graph: &DiGraph<TreeNode, ()>) -> HashSet<NodeIndex> {
 }
 
 /// `value` written with exactly `width` digits in `base` (leading zeros kept).
+#[must_use]
 pub fn format_digits(mut value: u128, base: u32, width: u32) -> String {
     let base: u128 = u128::from(base);
     let mut digits: Vec<char> = Vec::with_capacity(width as usize);
     for _ in 0..width {
-        let digit: u32 = (value % base) as u32;
+        let digit: u32 = u32::try_from(value % base).expect("a digit is below the base");
         digits.push(char::from_digit(digit, 36).unwrap_or('?'));
         value /= base;
     }
