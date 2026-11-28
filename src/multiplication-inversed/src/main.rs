@@ -51,7 +51,7 @@ enum Command {
         #[arg(long)]
         csv: bool,
         /// Stop building the tree after this many nodes
-        #[arg(long, default_value_t = 2_000)]
+        #[arg(long, default_value_t = 2_000, value_parser = parse_max_nodes)]
         max_nodes: usize,
     },
     /// Compare the lifting search with trial division and Pollard's rho
@@ -195,6 +195,12 @@ fn tree(
 }
 
 fn compare(number: u128, jobs: usize) -> Result<(), Box<dyn Error>> {
+    if number > u128::from(u64::MAX) {
+        eprintln!(
+            "Warning: N is above 2^64; lifting and trial division both take about √N steps \
+             and may not finish."
+        );
+    }
     let lifter: Lifter = Lifter::new(number, 10)?;
     let (lift_result, lift_time): (LiftResult, Duration) = timed(|| lifter.run_parallel(jobs));
     let ((smallest, divisions), trial_time): ((Option<u128>, u64), Duration) =
@@ -278,4 +284,13 @@ fn compare_bases(number: u128, bases: &[u32], jobs: usize) -> Result<(), Box<dyn
 
 fn show(value: Option<u128>) -> String {
     value.map_or_else(|| "prime".to_string(), |v| v.to_string())
+}
+
+/// Parses `--max-nodes`: the tree needs at least its root.
+fn parse_max_nodes(text: &str) -> Result<usize, String> {
+    match text.parse::<usize>() {
+        Ok(0) => Err("the tree needs at least 1 node".to_owned()),
+        Ok(value) => Ok(value),
+        Err(error) => Err(error.to_string()),
+    }
 }

@@ -16,6 +16,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
   the step `x² + c mod N` adds in 128 bits.
 - `tree` reports an error when the DOT file cannot be written to the end
   (a full disk, for example), instead of saying it was written.
+- `tree --target-only` on a number with no pair (a prime) keeps the root
+  instead of an empty graph.
+- `tree --max-nodes 0` is rejected: the tree needs at least its root.
+- `compare` warns when `N` is above 2^64, where lifting and trial division
+  take about √N steps and may not finish; the README states the limit.
+- The documentation of `Lifter::run` gives its worst-case memory as
+  `base² × digits`, not `base × digits`.
 
 ### Changed
 

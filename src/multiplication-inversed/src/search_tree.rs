@@ -78,7 +78,9 @@ impl SearchTree {
     #[must_use]
     pub fn success_only(&self) -> Self {
         let graph: DiGraph<TreeNode, ()> = self.graph.filter_map(
-            |index, node| self.success.contains(&index).then(|| node.clone()),
+            |index, node| {
+                (index == self.root || self.success.contains(&index)).then(|| node.clone())
+            },
             |_, edge| {
                 let _: () = *edge;
                 Some(())
@@ -171,6 +173,15 @@ mod tests {
             .map(|n| (n.candidate.a, n.candidate.b))
             .collect();
         assert_eq!(path, vec![(0, 0), (3, 7), (13, 17)]);
+    }
+
+    #[test]
+    fn success_only_keeps_the_root_when_there_is_no_pair() {
+        let lifter: Lifter = Lifter::new(7, 10).unwrap();
+        let tree: SearchTree = SearchTree::build(&lifter, 1_000).success_only();
+        assert_eq!(tree.graph.node_count(), 1);
+        assert_eq!(tree.graph[tree.root].candidate.level, 0);
+        assert_eq!(tree.pairs(), Vec::<(u128, u128)>::new());
     }
 
     #[test]

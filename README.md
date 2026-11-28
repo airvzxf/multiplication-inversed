@@ -87,6 +87,11 @@ first factor. `factor` spreads the nodes over every core: the 19-digit row
 takes 4.9 s on 8 threads. Pollard's rho grows like `N^¼` and leaves both far
 behind.
 
+The same growth sets the limit of `compare`: at ten times more work for every
+two more digits, a 39-digit `N` near 2^128 would take thousands of years for
+lifting and for trial division alike. `compare` warns when `N` is above 2^64,
+where Pollard's rho is also left out.
+
 The base changes only the constant, not the growth: the widest level is about
 `0.6–0.7 · φ(b)/b · √N`, so base 30 (8 of 30 residues kept) is the cheapest
 of the common ones and bases 2, 3 and 16 the most expensive.
