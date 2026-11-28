@@ -72,6 +72,27 @@ fn factor_stats_prints_the_levels() {
 }
 
 #[test]
+fn factor_gives_the_same_output_on_any_number_of_jobs() {
+    let without_time = |jobs: &str| -> String {
+        let output: Output = run(&["factor", "100160063", "--stats", "--jobs", jobs]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        stdout(&output)
+            .lines()
+            .filter(|line| !line.starts_with("Time: "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let sequential: String = without_time("1");
+    assert!(
+        sequential.contains("10007 × 10009 = 100160063"),
+        "{sequential}"
+    );
+    for jobs in ["0", "2", "7"] {
+        assert_eq!(without_time(jobs), sequential, "{jobs} jobs");
+    }
+}
+
+#[test]
 fn invalid_input_fails_with_a_message() {
     for (args, message) in [
         (&["factor", "1"][..], "the number must be at least 2, got 1"),

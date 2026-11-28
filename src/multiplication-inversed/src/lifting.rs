@@ -65,7 +65,10 @@
 //! smaller factor, the pair is found without lifting the rest of `B`.
 
 use std::fmt;
+use std::num::NonZeroUsize;
 use std::ops::{Add, Div, Mul, Rem, Sub};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 /// Smallest supported base.
 pub const MIN_BASE: u32 = 2;
@@ -142,6 +145,17 @@ impl LiftStats {
         }
         self.per_level[index] += 1;
         self.total_nodes += 1;
+    }
+
+    /// Adds the counts of `other` to these.
+    fn merge(&mut self, other: &Self) {
+        if self.per_level.len() < other.per_level.len() {
+            self.per_level.resize(other.per_level.len(), 0);
+        }
+        for (total, count) in self.per_level.iter_mut().zip(&other.per_level) {
+            *total += count;
+        }
+        self.total_nodes += other.total_nodes;
     }
 }
 
@@ -251,10 +265,22 @@ impl Lifter {
     /// faster, and on `u128` otherwise.
     #[must_use]
     pub fn run(&self) -> LiftResult {
+        self.run_parallel(1)
+    }
+
+    /// Runs the whole search on `jobs` threads.
+    ///
+    /// The first levels are expanded on the calling thread until there are
+    /// enough subtrees to share, then every thread walks whole subtrees, depth
+    /// first, taking the next one when it finishes. The pairs and the
+    /// statistics are the same as those of [`Lifter::run`] for any `jobs`;
+    /// `0` and `1` both run on the calling thread only.
+    #[must_use]
+    pub fn run_parallel(&self, jobs: usize) -> LiftResult {
         let (pairs, stats): (Vec<(u128, u128)>, LiftStats) = if u64::try_from(self.number).is_ok() {
-            self.search::<u64>().run()
+            self.search::<u64>().run(jobs)
         } else {
-            self.search::<u128>().run()
+            self.search::<u128>().run(jobs)
         };
         LiftResult { pairs, stats }
     }
@@ -274,6 +300,12 @@ impl Lifter {
     }
 }
 
+/// The number of threads the machine can run at once, or 1 if unknown.
+#[must_use]
+pub fn available_jobs() -> usize {
+    thread::available_parallelism().map_or(1, NonZeroUsize::get)
+}
+
 /// Every factor pair of `n`, searched digit by digit in `base`.
 ///
 /// # Errors
@@ -290,6 +322,8 @@ pub fn factor_pairs(n: u128, base: u32) -> Result<LiftResult, LiftError> {
 /// below `base·√N`, and the carry is between 0 and `N`.
 pub(crate) trait Word:
     Copy
+    + Send
+    + Sync
     + Ord
     + fmt::Debug
     + Add<Output = Self>
@@ -503,22 +537,81 @@ impl<W: Word> Search<'_, W> {
             .then(|| (node.a, self.n / node.a))
     }
 
-    fn run(&self) -> (Vec<(u128, u128)>, LiftStats) {
+    /// Visits `node`: counts it and keeps the pair it completes, if any.
+    #[inline]
+    fn visit(&self, node: &Node<W>, pairs: &mut Vec<(u128, u128)>, stats: &mut LiftStats) {
+        stats.record(node.level);
+        if let Some((a, b)) = self.completed(node) {
+            pairs.push((a.to_u128(), b.to_u128()));
+        }
+    }
+
+    /// Walks the subtree of `start`, depth first, `start` included.
+    fn walk(&self, start: Node<W>, pairs: &mut Vec<(u128, u128)>, stats: &mut LiftStats) {
+        let mut stack: Vec<Node<W>> = vec![start];
+        while let Some(node) = stack.pop() {
+            self.visit(&node, pairs, stats);
+            self.expand(&node, &mut stack);
+        }
+    }
+
+    fn run(&self, jobs: usize) -> (Vec<(u128, u128)>, LiftStats) {
         let mut pairs: Vec<(u128, u128)> = Vec::new();
         let mut stats: LiftStats = LiftStats::default();
-        let mut stack: Vec<Node<W>> = vec![self.root()];
 
-        while let Some(node) = stack.pop() {
-            stats.record(node.level);
-            if let Some((a, b)) = self.completed(&node) {
-                pairs.push((a.to_u128(), b.to_u128()));
-            }
-            self.expand(&node, &mut stack);
+        if jobs <= 1 {
+            self.walk(self.root(), &mut pairs, &mut stats);
+        } else {
+            let frontier: Vec<Node<W>> = self.frontier(jobs, &mut pairs, &mut stats);
+            let next: AtomicUsize = AtomicUsize::new(0);
+            let work = || {
+                let mut own_pairs: Vec<(u128, u128)> = Vec::new();
+                let mut own_stats: LiftStats = LiftStats::default();
+                while let Some(node) = frontier.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    self.walk(*node, &mut own_pairs, &mut own_stats);
+                }
+                (own_pairs, own_stats)
+            };
+            thread::scope(|scope| {
+                let workers: Vec<_> = (0..jobs.min(frontier.len()))
+                    .map(|_| scope.spawn(work))
+                    .collect();
+                for worker in workers {
+                    let (own_pairs, own_stats) = worker.join().expect("a search thread panicked");
+                    pairs.extend(own_pairs);
+                    stats.merge(&own_stats);
+                }
+            });
         }
 
         pairs.sort_unstable();
         pairs.dedup();
         (pairs, stats)
+    }
+
+    /// Expands the first levels, breadth first, until there are enough
+    /// subtrees to keep `jobs` threads busy. The nodes expanded here are
+    /// visited; the ones returned are not.
+    fn frontier(
+        &self,
+        jobs: usize,
+        pairs: &mut Vec<(u128, u128)>,
+        stats: &mut LiftStats,
+    ) -> Vec<Node<W>> {
+        /// Subtrees differ a lot in size, so each thread gets many of them.
+        const SUBTREES_PER_JOB: usize = 64;
+        let wanted: usize = jobs.saturating_mul(SUBTREES_PER_JOB);
+        let mut level: Vec<Node<W>> = vec![self.root()];
+        let mut below: Vec<Node<W>> = Vec::new();
+        while !level.is_empty() && level.len() < wanted {
+            for node in &level {
+                self.visit(node, pairs, stats);
+                self.expand(node, &mut below);
+            }
+            std::mem::swap(&mut level, &mut below);
+            below.clear();
+        }
+        level
     }
 }
 
@@ -791,9 +884,50 @@ mod tests {
     #[test]
     fn both_widths_agree_on_the_same_number() {
         let lifter: Lifter = Lifter::new(100_160_063, 7).unwrap();
-        let (narrow, narrow_stats) = lifter.search::<u64>().run();
-        let (wide, wide_stats) = lifter.search::<u128>().run();
+        let (narrow, narrow_stats) = lifter.search::<u64>().run(1);
+        let (wide, wide_stats) = lifter.search::<u128>().run(1);
         assert_eq!(narrow, wide);
         assert_eq!(narrow_stats, wide_stats);
+    }
+
+    #[test]
+    fn parallel_search_matches_the_sequential_one() {
+        let numbers: [u128; 6] = [2, 12, 97, 720_720, 100_160_063, 1_000_036_000_099];
+        for n in numbers {
+            for base in [2, 3, 10, 16, 36] {
+                let lifter: Lifter = Lifter::new(n, base).unwrap();
+                let sequential: LiftResult = lifter.run();
+                for jobs in [0, 2, 3, 8] {
+                    assert_eq!(
+                        lifter.run_parallel(jobs),
+                        sequential,
+                        "n = {n}, base {base}, {jobs} jobs"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn parallel_search_matches_in_the_wide_width() {
+        let lifter: Lifter = Lifter::new(100_160_063, 7).unwrap();
+        assert_eq!(
+            lifter.search::<u128>().run(4),
+            lifter.search::<u128>().run(1)
+        );
+    }
+
+    #[test]
+    fn merging_stats_adds_every_level() {
+        let mut total: LiftStats = LiftStats {
+            per_level: vec![1, 2],
+            total_nodes: 3,
+        };
+        total.merge(&LiftStats {
+            per_level: vec![10, 20, 30],
+            total_nodes: 60,
+        });
+        assert_eq!(total.per_level, vec![11, 22, 30]);
+        assert_eq!(total.total_nodes, 63);
     }
 }

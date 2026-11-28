@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use multiplication_inversed::baseline::{pollard_rho, trial_division};
 use multiplication_inversed::export::{write_csv, write_dot};
-use multiplication_inversed::lifting::{LiftResult, Lifter};
+use multiplication_inversed::lifting::{LiftResult, Lifter, available_jobs};
 use multiplication_inversed::search_tree::SearchTree;
 use std::error::Error;
 use std::fs::File;
@@ -29,6 +29,9 @@ enum Command {
         /// Print how many candidates survive at each level
         #[arg(short, long)]
         stats: bool,
+        /// Threads to search with [default: every core of the machine]
+        #[arg(short, long)]
+        jobs: Option<usize>,
     },
     /// Write the search tree as DOT (and optionally CSV), for small N
     Tree {
@@ -81,7 +84,8 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             number,
             base,
             stats,
-        } => factor(number, base, stats),
+            jobs,
+        } => factor(number, base, stats, jobs.unwrap_or_else(available_jobs)),
         Command::Tree {
             number,
             base,
@@ -101,9 +105,9 @@ fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
     (value, start.elapsed())
 }
 
-fn factor(number: u128, base: u32, stats: bool) -> Result<(), Box<dyn Error>> {
+fn factor(number: u128, base: u32, stats: bool, jobs: usize) -> Result<(), Box<dyn Error>> {
     let lifter: Lifter = Lifter::new(number, base)?;
-    let (result, elapsed): (LiftResult, Duration) = timed(|| lifter.run());
+    let (result, elapsed): (LiftResult, Duration) = timed(|| lifter.run_parallel(jobs));
 
     if result.pairs.is_empty() {
         println!("{number} is prime: no pair A × B with 2 ≤ A ≤ B.");
