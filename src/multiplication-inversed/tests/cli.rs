@@ -255,3 +255,35 @@ fn tree_warns_when_the_node_limit_cuts_it() {
         stderr(&output)
     );
 }
+
+#[test]
+fn compare_and_bases_count_the_same_nodes_on_any_number_of_jobs() {
+    // Every column but the time is the same on one thread and on four.
+    let columns = |args: &[&str]| -> Vec<Vec<String>> {
+        let output: Output = run(args);
+        assert!(output.status.success(), "{}", stderr(&output));
+        stdout(&output)
+            .lines()
+            .filter(|l| !l.starts_with("Note:"))
+            .map(|l| {
+                let mut words: Vec<String> = l.split_whitespace().map(String::from).collect();
+                words.pop();
+                words
+            })
+            .collect()
+    };
+    for command in ["compare", "bases"] {
+        let sequential = columns(&[command, "100160063"]);
+        let parallel = columns(&[command, "100160063", "--jobs", "4"]);
+        assert_eq!(parallel, sequential, "{command}");
+    }
+}
+
+#[test]
+fn compare_notes_when_lifting_runs_on_more_threads() {
+    let note = "Note: lifting ran on 4 threads";
+    let one: String = stdout(&run(&["compare", "221"]));
+    let four: String = stdout(&run(&["compare", "221", "--jobs", "4"]));
+    assert!(!one.contains(note), "{one}");
+    assert!(four.contains(note), "{four}");
+}

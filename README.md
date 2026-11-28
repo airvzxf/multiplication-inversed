@@ -142,7 +142,10 @@ dot -Tsvg factors.dot -o factors.svg
 
 `factor` splits the search into subtrees and walks them on every core of
 the machine (`--jobs` sets the number of threads). The pairs and the
-`--stats` counts are the same on any number of threads.
+`--stats` counts are the same on any number of threads. `compare` and
+`bases` run on one thread by default, so the times compare with the
+single-thread trial division and rho; `--jobs` speeds up only the lifting
+search there.
 
 `N` goes up to `2¹²⁸ − 1` (the search runs on 64-bit words while `N` fits
 in them, and on 128-bit words above). The cost still grows like `√N`, so a

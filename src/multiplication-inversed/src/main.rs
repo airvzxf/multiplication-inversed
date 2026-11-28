@@ -58,6 +58,9 @@ enum Command {
     Compare {
         /// The number to factor
         number: u128,
+        /// Threads for the lifting search (trial division and rho use one)
+        #[arg(short, long, default_value_t = 1)]
+        jobs: usize,
     },
     /// Run the lifting search in several bases and compare its cost
     Bases {
@@ -66,6 +69,9 @@ enum Command {
         /// Bases to try
         #[arg(short, long, value_delimiter = ',', default_values_t = [2, 3, 6, 10, 16, 30])]
         bases: Vec<u32>,
+        /// Threads for each lifting search
+        #[arg(short, long, default_value_t = 1)]
+        jobs: usize,
     },
 }
 
@@ -95,8 +101,12 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             csv,
             max_nodes,
         } => tree(number, base, &name, target_only, csv, max_nodes),
-        Command::Compare { number } => compare(number),
-        Command::Bases { number, bases } => compare_bases(number, &bases),
+        Command::Compare { number, jobs } => compare(number, jobs),
+        Command::Bases {
+            number,
+            bases,
+            jobs,
+        } => compare_bases(number, &bases, jobs),
     }
 }
 
@@ -165,9 +175,9 @@ fn tree(
     Ok(())
 }
 
-fn compare(number: u128) -> Result<(), Box<dyn Error>> {
+fn compare(number: u128, jobs: usize) -> Result<(), Box<dyn Error>> {
     let lifter: Lifter = Lifter::new(number, 10)?;
-    let (lift_result, lift_time): (LiftResult, Duration) = timed(|| lifter.run());
+    let (lift_result, lift_time): (LiftResult, Duration) = timed(|| lifter.run_parallel(jobs));
     let ((smallest, divisions), trial_time): ((Option<u128>, u64), Duration) =
         timed(|| trial_division(number));
     // Pollard's rho here works on u64 only.
@@ -210,10 +220,13 @@ fn compare(number: u128) -> Result<(), Box<dyn Error>> {
     }
     println!();
     println!("Note: lifting lists every pair; trial division and rho stop at the first factor.");
+    if jobs > 1 {
+        println!("Note: lifting ran on {jobs} threads; trial division and rho ran on one.");
+    }
     Ok(())
 }
 
-fn compare_bases(number: u128, bases: &[u32]) -> Result<(), Box<dyn Error>> {
+fn compare_bases(number: u128, bases: &[u32], jobs: usize) -> Result<(), Box<dyn Error>> {
     println!("N = {number}");
     println!(
         "{:>5} {:>8} {:>14} {:>14} {:>12}",
@@ -221,7 +234,7 @@ fn compare_bases(number: u128, bases: &[u32]) -> Result<(), Box<dyn Error>> {
     );
     for &base in bases {
         let lifter: Lifter = Lifter::new(number, base)?;
-        let (result, elapsed): (LiftResult, Duration) = timed(|| lifter.run());
+        let (result, elapsed): (LiftResult, Duration) = timed(|| lifter.run_parallel(jobs));
         println!(
             "{:>5} {:>8} {:>14} {:>14} {:>12.2?}",
             base,
