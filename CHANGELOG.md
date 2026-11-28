@@ -6,6 +6,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `N` can now be any `u128` (up to `2¹²⁸ − 1`). `Lifter::new`,
+  `factor_pairs`, `digit_count`, `LiftError::NumberTooSmall`, the pairs of
+  `LiftResult` and `SearchTree`, and the `baseline` helpers
+  `all_factor_pairs` and `trial_division` take and return `u128`.
+  `Candidate::carry` is now `u128`, since it is never negative. The search
+  still runs on `u64` when `N` fits, at the same speed.
+- `compare` prints `-` for Pollard's rho when `N ≥ 2⁶⁴`; it stays a `u64`
+  method.
+
 ### Performance
 
 - Each node costs about 2.3 times less: the search runs on `u64` when `N`

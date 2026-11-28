@@ -102,7 +102,9 @@ $B tree 8633 --target-only      # only the path to the factors
 dot -Tsvg factors.dot -o factors.svg
 ```
 
-`N` goes up to `2⁶⁴ − 1`. The tree is built with a node limit
+`N` goes up to `2¹²⁸ − 1` (the search runs on 64-bit words while `N` fits
+in them, and on 128-bit words above). The cost still grows like `√N`, so a
+full search above `2⁶⁴` needs at least about `2³²` nodes. The tree is built with a node limit
 (`--max-nodes`, 2 000 by default) because it grows like `√N`.
 
 ## Development

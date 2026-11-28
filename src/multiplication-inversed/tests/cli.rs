@@ -109,6 +109,28 @@ fn unparsable_arguments_are_rejected() {
 }
 
 #[test]
+fn numbers_up_to_u128_are_accepted() {
+    // A full search above 2^64 takes too long for a test; the tree command
+    // stops at its node limit, so it checks that such an N is parsed and
+    // lifted.
+    let dir: PathBuf = scratch_dir("u128");
+    let name: PathBuf = dir.join("max");
+    let output: Output = run(&[
+        "tree",
+        &u128::MAX.to_string(),
+        "--max-nodes",
+        "50",
+        "--name",
+        name.to_str().unwrap(),
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stderr(&output).contains("the tree was cut at 50 nodes"));
+    // 2^128 does not fit.
+    let output: Output = run(&["factor", "340282366920938463463374607431768211456"]);
+    assert_eq!(output.status.code(), Some(2));
+}
+
+#[test]
 fn compare_lists_the_three_methods() {
     let output: Output = run(&["compare", "221"]);
     assert!(output.status.success(), "{}", stderr(&output));

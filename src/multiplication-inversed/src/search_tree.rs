@@ -14,7 +14,7 @@ pub struct TreeNode {
     /// The candidate this node holds.
     pub candidate: Candidate,
     /// `Some((A, B))` when `A` divides `N` at this node.
-    pub completed: Option<(u64, u64)>,
+    pub completed: Option<(u128, u128)>,
 }
 
 /// The search tree and the nodes that lead to a factor pair.
@@ -31,7 +31,7 @@ pub struct SearchTree {
     /// The base used for the digits.
     pub base: u32,
     /// The number being factored.
-    pub number: u64,
+    pub number: u128,
 }
 
 impl SearchTree {
@@ -100,8 +100,8 @@ impl SearchTree {
 
     /// The pairs completed inside the tree, sorted and without duplicates.
     #[must_use]
-    pub fn pairs(&self) -> Vec<(u64, u64)> {
-        let mut pairs: Vec<(u64, u64)> = self
+    pub fn pairs(&self) -> Vec<(u128, u128)> {
+        let mut pairs: Vec<(u128, u128)> = self
             .graph
             .node_weights()
             .filter_map(|node| node.completed)

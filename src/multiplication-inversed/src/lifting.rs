@@ -76,7 +76,7 @@ pub const MAX_BASE: u32 = 36;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiftError {
     /// `N` must be at least 2.
-    NumberTooSmall(u64),
+    NumberTooSmall(u128),
     /// The base must be in `MIN_BASE..=MAX_BASE`.
     InvalidBase(u32),
 }
@@ -110,9 +110,10 @@ pub struct Candidate {
     pub modulus: u128,
     /// The generalized carry `(N − A·B) / base^level`.
     ///
-    /// `A·B ≡ N (mod base^level)` makes it exact. It holds what the cross
-    /// products of the fixed digits push into the digits not fixed yet.
-    pub carry: i128,
+    /// `A·B ≡ N (mod base^level)` makes it exact, and pruning keeps `A·B ≤ N`,
+    /// so it is never negative. It holds what the cross products of the fixed
+    /// digits push into the digits not fixed yet.
+    pub carry: u128,
 }
 
 /// How many candidates the search visited.
@@ -148,7 +149,7 @@ impl LiftStats {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiftResult {
     /// Every pair `(A, B)` with `2 ≤ A ≤ B` and `A·B = N`, sorted by `A`.
-    pub pairs: Vec<(u64, u64)>,
+    pub pairs: Vec<(u128, u128)>,
     /// Search statistics.
     pub stats: LiftStats,
 }
@@ -156,11 +157,11 @@ pub struct LiftResult {
 /// The digit-lifting search for one number in one base.
 #[derive(Debug, Clone)]
 pub struct Lifter {
-    number: u64,
+    number: u128,
     radix: u32,
-    sqrt_n: u64,
+    sqrt_n: u128,
     /// `⌈√N⌉`: the larger factor `B` is never below it.
-    ceil_sqrt_n: u64,
+    ceil_sqrt_n: u128,
     max_level: u32,
     table: SolutionTable,
 }
@@ -172,7 +173,7 @@ impl Lifter {
     ///
     /// [`LiftError::NumberTooSmall`] if `n < 2`, and [`LiftError::InvalidBase`]
     /// if `base` is outside `MIN_BASE..=MAX_BASE`.
-    pub fn new(n: u64, base: u32) -> Result<Self, LiftError> {
+    pub fn new(n: u128, base: u32) -> Result<Self, LiftError> {
         if n < 2 {
             return Err(LiftError::NumberTooSmall(n));
         }
@@ -197,13 +198,13 @@ impl Lifter {
             b: 0,
             level: 0,
             modulus: 1,
-            carry: i128::from(self.number),
+            carry: self.number,
         }
     }
 
     /// The number being factored.
     #[must_use]
-    pub fn number(&self) -> u64 {
+    pub fn number(&self) -> u128 {
         self.number
     }
 
@@ -234,9 +235,8 @@ impl Lifter {
 
     /// The factor pair completed by this node, if its `A` divides `N`.
     #[must_use]
-    pub fn completed_pair(&self, node: &Candidate) -> Option<(u64, u64)> {
-        // An `A` too large for a u64 is larger than N, so it cannot divide it.
-        let a: u64 = u64::try_from(node.a).ok()?;
+    pub fn completed_pair(&self, node: &Candidate) -> Option<(u128, u128)> {
+        let a: u128 = node.a;
         if a >= 2 && a <= self.sqrt_n && self.number.is_multiple_of(a) {
             Some((a, self.number / a))
         } else {
@@ -247,21 +247,26 @@ impl Lifter {
     /// Runs the whole search with a depth-first walk.
     ///
     /// Memory stays proportional to `base × digits`, not to the width of the
-    /// widest level.
+    /// widest level. The search runs on `u64` when `N` fits in it, which is
+    /// faster, and on `u128` otherwise.
     #[must_use]
     pub fn run(&self) -> LiftResult {
-        let (pairs, stats): (Vec<(u64, u64)>, LiftStats) = self.search::<u64>().run();
+        let (pairs, stats): (Vec<(u128, u128)>, LiftStats) = if u64::try_from(self.number).is_ok() {
+            self.search::<u64>().run()
+        } else {
+            self.search::<u128>().run()
+        };
         LiftResult { pairs, stats }
     }
 
     fn search<W: Word>(&self) -> Search<'_, W> {
-        let ceil: W = W::from_u64(self.ceil_sqrt_n);
+        let ceil: W = W::from_u128(self.ceil_sqrt_n);
         let two: W = W::from_u32(2);
         Search {
-            n: W::from_u64(self.number),
+            n: W::from_u128(self.number),
             base: W::from_u32(self.radix),
             radix: self.radix,
-            sqrt_n: W::from_u64(self.sqrt_n),
+            sqrt_n: W::from_u128(self.sqrt_n),
             b_floor: if ceil > two { ceil } else { two },
             max_level: self.max_level,
             table: &self.table,
@@ -275,7 +280,7 @@ impl Lifter {
 ///
 /// The same as [`Lifter::new`]: `n < 2` or a base outside
 /// `MIN_BASE..=MAX_BASE`.
-pub fn factor_pairs(n: u64, base: u32) -> Result<LiftResult, LiftError> {
+pub fn factor_pairs(n: u128, base: u32) -> Result<LiftResult, LiftError> {
     Ok(Lifter::new(n, base)?.run())
 }
 
@@ -283,7 +288,7 @@ pub fn factor_pairs(n: u64, base: u32) -> Result<LiftResult, LiftError> {
 ///
 /// Every value of a surviving node fits in the width of `N`: `A` and `B` are
 /// below `base·√N`, and the carry is between 0 and `N`.
-trait Word:
+pub(crate) trait Word:
     Copy
     + Ord
     + fmt::Debug
@@ -295,12 +300,14 @@ trait Word:
 {
     const ZERO: Self;
     fn from_u32(value: u32) -> Self;
-    fn from_u64(value: u64) -> Self;
+    /// Converts a value known to fit in this width.
+    fn from_u128(value: u128) -> Self;
     fn checked_mul(self, other: Self) -> Option<Self>;
     fn div_ceil(self, other: Self) -> Self;
+    fn isqrt(self) -> Self;
     /// The value of a remainder modulo the base.
     fn small(self) -> u32;
-    fn to_u64(self) -> u64;
+    fn to_u128(self) -> u128;
 }
 
 macro_rules! impl_word {
@@ -312,8 +319,8 @@ macro_rules! impl_word {
                 value.into()
             }
             #[inline]
-            fn from_u64(value: u64) -> Self {
-                value.into()
+            fn from_u128(value: u128) -> Self {
+                Self::try_from(value).expect("the value fits in the width of N")
             }
             #[inline]
             fn checked_mul(self, other: Self) -> Option<Self> {
@@ -324,14 +331,18 @@ macro_rules! impl_word {
                 <$t>::div_ceil(self, other)
             }
             #[inline]
+            fn isqrt(self) -> Self {
+                <$t>::isqrt(self)
+            }
+            #[inline]
             #[expect(clippy::cast_possible_truncation, reason = "only called on values below the base")]
             fn small(self) -> u32 {
                 debug_assert!(self < Self::from(MAX_BASE));
                 self as u32
             }
             #[inline]
-            fn to_u64(self) -> u64 {
-                u64::try_from(self).expect("the value comes from a u64")
+            fn to_u128(self) -> u128 {
+                self.into()
             }
         }
     )*};
@@ -363,7 +374,7 @@ impl Node<u128> {
             b: self.b,
             level: self.level,
             modulus: self.modulus,
-            carry: i128::try_from(self.carry).expect("the carry is at most N"),
+            carry: self.carry,
         }
     }
 }
@@ -383,13 +394,12 @@ struct Search<'t, W> {
 impl<W: Word> Search<'_, W> {
     fn node_of(&self, c: &Candidate) -> Node<W> {
         let base: u128 = u128::from(self.radix);
-        let carry: u64 = u64::try_from(c.carry).expect("the carry is between 0 and N");
         let digit = |value: u128| u32::try_from(value % base).expect("a digit fits in u32");
         Node {
-            a: W::from_u64(u64::try_from(c.a).expect("A is at most base·√N")),
-            b: W::from_u64(u64::try_from(c.b).expect("B is at most base·√N")),
-            modulus: W::from_u64(u64::try_from(c.modulus).expect("the modulus fits")),
-            carry: W::from_u64(carry),
+            a: W::from_u128(c.a),
+            b: W::from_u128(c.b),
+            modulus: W::from_u128(c.modulus),
+            carry: W::from_u128(c.carry),
             level: c.level,
             a0: digit(c.a),
             b0: digit(c.b),
@@ -493,15 +503,15 @@ impl<W: Word> Search<'_, W> {
             .then(|| (node.a, self.n / node.a))
     }
 
-    fn run(&self) -> (Vec<(u64, u64)>, LiftStats) {
-        let mut pairs: Vec<(u64, u64)> = Vec::new();
+    fn run(&self) -> (Vec<(u128, u128)>, LiftStats) {
+        let mut pairs: Vec<(u128, u128)> = Vec::new();
         let mut stats: LiftStats = LiftStats::default();
         let mut stack: Vec<Node<W>> = vec![self.root()];
 
         while let Some(node) = stack.pop() {
             stats.record(node.level);
             if let Some((a, b)) = self.completed(&node) {
-                pairs.push((a.to_u64(), b.to_u64()));
+                pairs.push((a.to_u128(), b.to_u128()));
             }
             self.expand(&node, &mut stack);
         }
@@ -561,15 +571,15 @@ impl SolutionTable {
 }
 
 /// `⌈√n⌉`.
-fn ceil_sqrt(n: u64) -> u64 {
-    let root: u64 = n.isqrt();
+fn ceil_sqrt(n: u128) -> u128 {
+    let root: u128 = n.isqrt();
     if root * root == n { root } else { root + 1 }
 }
 
 /// How many digits `n` has in `base`.
 #[must_use]
-pub fn digit_count(mut n: u64, base: u32) -> u32 {
-    let base: u64 = u64::from(base);
+pub fn digit_count(mut n: u128, base: u32) -> u32 {
+    let base: u128 = u128::from(base);
     let mut count: u32 = 1;
     while n >= base {
         n /= base;
@@ -582,7 +592,7 @@ pub fn digit_count(mut n: u64, base: u32) -> u32 {
 mod tests {
     use super::*;
 
-    fn pairs(n: u64) -> Vec<(u64, u64)> {
+    fn pairs(n: u128) -> Vec<(u128, u128)> {
         factor_pairs(n, 10).unwrap().pairs
     }
 
@@ -621,7 +631,7 @@ mod tests {
 
     #[test]
     fn same_result_in_every_base() {
-        let expected: Vec<(u64, u64)> = pairs(720);
+        let expected: Vec<(u128, u128)> = pairs(720);
         for base in MIN_BASE..=MAX_BASE {
             assert_eq!(
                 factor_pairs(720, base).unwrap().pairs,
@@ -634,7 +644,7 @@ mod tests {
     #[test]
     fn largest_u64_semiprime_fits() {
         // 4294967291 and 4294967279 are the two largest primes below 2^32.
-        let n: u64 = 4_294_967_291 * 4_294_967_279;
+        let n: u128 = 4_294_967_291 * 4_294_967_279;
         let lifter: Lifter = Lifter::new(n, 10).unwrap();
         // Only check that the first levels work without overflow.
         let first: Vec<Candidate> = lifter.children(&lifter.root());
@@ -657,10 +667,7 @@ mod tests {
         assert_eq!(level3.len(), 400);
         for c in &level3 {
             assert_eq!((c.a * c.b) % 1_000, 100_160_063 % 1_000);
-            assert_eq!(
-                c.carry,
-                (100_160_063 - i128::try_from(c.a * c.b).unwrap()) / 1_000
-            );
+            assert_eq!(c.carry, (100_160_063 - c.a * c.b) / 1_000);
         }
     }
 
@@ -726,7 +733,8 @@ mod tests {
         assert_eq!(ceil_sqrt(5), 3);
         // 10007² < N < 10008² = N + 1.
         assert_eq!(ceil_sqrt(100_160_063), 10_008);
-        assert_eq!(ceil_sqrt(u64::MAX), 1 << 32);
+        assert_eq!(ceil_sqrt(u128::from(u64::MAX)), 1 << 32);
+        assert_eq!(ceil_sqrt(u128::MAX), 1 << 64);
     }
 
     #[test]
@@ -735,26 +743,57 @@ mod tests {
         assert_eq!(digit_count(9, 10), 1);
         assert_eq!(digit_count(10, 10), 2);
         assert_eq!(digit_count(255, 2), 8);
-        assert_eq!(digit_count(u64::MAX, 10), 20);
+        assert_eq!(digit_count(u128::from(u64::MAX), 10), 20);
+        assert_eq!(digit_count(u128::MAX, 10), 39);
     }
 
     #[test]
     fn carry_arithmetic_stays_exact_for_the_largest_number() {
-        // u64::MAX in base 36 has the largest products the carry arithmetic
-        // sees; `signed` checks in debug builds that each one fits in i128.
-        let lifter: Lifter = Lifter::new(u64::MAX, 36).unwrap();
-        let n: i128 = i128::from(u64::MAX);
-        let mut level: Vec<Candidate> = vec![lifter.root()];
-        for _ in 0..3 {
-            level = level.iter().flat_map(|c| lifter.children(c)).collect();
-            assert!(!level.is_empty(), "a level of the search is empty");
-            for c in &level {
-                let product: i128 = i128::try_from(c.a * c.b).unwrap();
-                let modulus: i128 = i128::try_from(c.modulus).unwrap();
-                assert_eq!(n - product, c.carry * modulus);
+        // The largest N in base 36 has the largest values the u128 core sees:
+        // check the first levels against A·B + carry·modulus = N.
+        for n in [u128::from(u64::MAX), u128::MAX] {
+            let lifter: Lifter = Lifter::new(n, 36).unwrap();
+            let mut level: Vec<Candidate> = vec![lifter.root()];
+            for _ in 0..3 {
+                level = level.iter().flat_map(|c| lifter.children(c)).collect();
+                assert!(!level.is_empty(), "a level of the search is empty");
+                for c in &level {
+                    assert_eq!(c.a * c.b + c.carry * c.modulus, n);
+                }
             }
+            assert_eq!(lifter.number(), n);
+            assert_eq!(lifter.base(), 36);
         }
-        assert_eq!(lifter.number(), u64::MAX);
-        assert_eq!(lifter.base(), 36);
+    }
+
+    #[test]
+    fn keeps_the_true_factor_above_u64() {
+        // 1000003·(2^64 − 59), with 2^64 − 59 the largest prime below 2^64.
+        // A full search needs about √N nodes, too many for a unit test, so
+        // follow the branch of the true A and check that it survives every
+        // level and completes the pair.
+        let p: u128 = 1_000_003;
+        let q: u128 = u128::from(u64::MAX) - 58;
+        for base in [2, 10, 36] {
+            let lifter: Lifter = Lifter::new(p * q, base).unwrap();
+            let mut node: Candidate = lifter.root();
+            while node.modulus <= p {
+                node = lifter
+                    .children(&node)
+                    .into_iter()
+                    .find(|c| c.a == p % c.modulus && c.b == q % c.modulus)
+                    .expect("the branch of the true factor was pruned");
+            }
+            assert_eq!(lifter.completed_pair(&node), Some((p, q)), "base {base}");
+        }
+    }
+
+    #[test]
+    fn both_widths_agree_on_the_same_number() {
+        let lifter: Lifter = Lifter::new(100_160_063, 7).unwrap();
+        let (narrow, narrow_stats) = lifter.search::<u64>().run();
+        let (wide, wide_stats) = lifter.search::<u128>().run();
+        assert_eq!(narrow, wide);
+        assert_eq!(narrow_stats, wide_stats);
     }
 }
