@@ -4,6 +4,7 @@ This is free software under the GNU Affero General Public License,
 version 3 or any later version (see [LICENSE](LICENSE)). Issues and pull
 requests are welcome. By opening a pull request you agree that your
 contribution is licensed under the same terms (`AGPL-3.0-or-later`).
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Toolchain
 
