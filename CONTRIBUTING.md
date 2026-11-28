@@ -59,6 +59,18 @@ request and once a week:
 The weekly run catches new security advisories against the current
 dependencies.
 
+`.github/workflows/bench.yml` runs `cargo bench` on demand (`gh workflow run
+bench.yml`) and once a week. It writes the mean times to the job summary
+and keeps the criterion reports as the `criterion` artifact. Shared runners
+are noisy: compare runs with each other, not with local numbers.
+
+`.github/workflows/release.yml` runs when a GitHub release is published. It
+checks that the tag is `v` plus the crate version, builds the binary for
+Linux, macOS and Windows, and attaches the archives and their SHA-256 sums
+to the release. Run it by hand (`gh workflow run release.yml -f tag=vX.Y.Z`)
+to rebuild the assets of a release; a pull request that changes it runs the
+build without uploading.
+
 `main` is protected: changes land through pull requests with a linear
 history, and the checks must pass before a merge.
 

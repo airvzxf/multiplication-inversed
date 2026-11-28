@@ -44,11 +44,15 @@ bounds start to cut:
 ```text
 $ multiplication-inversed factor 100160063 --stats
 10007 × 10009 = 100160063
-  k = 1: 4
-  k = 2: 40
-  k = 3: 400
-  k = 4: 2768      ← peak, about 0.28·√N
-  k = 5: 3
+
+Candidates per level (base 10):
+  k =  1: 4
+  k =  2: 40
+  k =  3: 400
+  k =  4: 2768      ← peak, about 0.28·√N
+  k =  5: 3
+Peak: 2768
+Total: 3215
 ```
 
 Two size bounds prune near half of the digits. The larger factor is never
@@ -64,22 +68,24 @@ and multiples of 5. The search is trial division reached from the other end:
 exponential in the number of digits, about ten times more work for every two
 more digits.
 
-Measured with `compare` (one run, release build) on semiprimes `p·q` with
-`p` and `q` of similar size:
+Measured with `compare` (one run, release build, one thread) on semiprimes
+`p·q` with `p` and `q` of similar size:
 
 | N | digits | lifting nodes | trial divisions | lifting | trial division | Pollard rho |
 |---|---:|---:|---:|---:|---:|---:|
-| 1009 × 1013             | 7  | 329         | 405         | 30 µs   | 1.5 µs | 2.4 µs |
-| 10007 × 10009           | 9  | 3 215       | 4 004       | 0.28 ms | 11 µs  | 3.8 µs |
-| 100003 × 100003         | 11 | 32 159      | 40 003      | 3.1 ms  | 0.33 ms | 41 µs |
-| 1000003 × 1000033       | 13 | 321 743     | 400 003     | 34 ms   | 3.7 ms | 54 µs  |
-| 10000019 × 11428591     | 15 | 3 730 397   | 4 000 009   | 0.39 s  | 35 ms  | 0.37 ms |
-| 1000000007 × 1142857171 | 19 | 373 026 349 | 400 000 004 | 39 s    | 3.6 s  | 2.5 ms |
+| 1009 × 1013             | 7  | 329         | 405         | 17 µs   | 2.1 µs  | 2.8 µs  |
+| 10007 × 10009           | 9  | 3 215       | 4 004       | 0.14 ms | 14 µs   | 4.0 µs  |
+| 100003 × 100003         | 11 | 32 159      | 40 003      | 1.7 ms  | 0.33 ms | 40 µs   |
+| 1000003 × 1000033       | 13 | 321 743     | 400 003     | 19 ms   | 4.0 ms  | 52 µs   |
+| 10000019 × 11428591     | 15 | 3 730 397   | 4 000 009   | 0.19 s  | 38 ms   | 0.31 ms |
+| 1000000007 × 1142857171 | 19 | 373 026 349 | 400 000 004 | 22 s    | 4.0 s   | 2.6 ms  |
 
 The lifting search visits slightly fewer nodes than trial division makes
-divisions, but each node costs about ten times more than a division, and it
-lists every pair instead of stopping at the first factor. Pollard's rho grows
-like `N^¼` and leaves both far behind.
+divisions, but each node costs about six times more than a division (about
+58 ns against 10 ns), and it lists every pair instead of stopping at the
+first factor. `factor` spreads the nodes over every core: the 19-digit row
+takes 4.9 s on 8 threads. Pollard's rho grows like `N^¼` and leaves both far
+behind.
 
 The base changes only the constant, not the growth: the widest level is about
 `0.6–0.7 · φ(b)/b · √N`, so base 30 (8 of 30 residues kept) is the cheapest
@@ -109,8 +115,9 @@ the machine (`--jobs` sets the number of threads). The pairs and the
 
 `N` goes up to `2¹²⁸ − 1` (the search runs on 64-bit words while `N` fits
 in them, and on 128-bit words above). The cost still grows like `√N`, so a
-full search above `2⁶⁴` needs at least about `2³²` nodes. The tree is built with a node limit
-(`--max-nodes`, 2 000 by default) because it grows like `√N`.
+full search above `2⁶⁴` needs at least about `2³²` nodes. The tree is built
+with a node limit (`--max-nodes`, 2 000 by default) because it grows like
+`√N`.
 
 ## Development
 
