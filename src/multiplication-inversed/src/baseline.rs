@@ -69,6 +69,13 @@ fn mul_mod(a: u64, b: u64, m: u64) -> u64 {
     u64::try_from(product % u128::from(m)).expect("a remainder below m fits in u64")
 }
 
+/// `(a + b) mod m` without overflow: the sum can pass `u64::MAX` when `m` is
+/// above `2^63`.
+fn add_mod(a: u64, b: u64, m: u64) -> u64 {
+    let sum: u128 = u128::from(a) + u128::from(b);
+    u64::try_from(sum % u128::from(m)).expect("a remainder below m fits in u64")
+}
+
 fn pow_mod(mut base: u64, mut exp: u64, m: u64) -> u64 {
     let mut result: u64 = 1 % m;
     base %= m;
@@ -139,7 +146,7 @@ pub fn pollard_rho(n: u64) -> Option<u64> {
         return Some(2);
     }
     for c in 1..n {
-        let f = |x: u64| (mul_mod(x, x, n) + c) % n;
+        let f = |x: u64| add_mod(mul_mod(x, x, n), c, n);
         let mut y: u64 = 2;
         let mut r: u64 = 1;
         let mut q: u64 = 1;
@@ -210,6 +217,14 @@ mod tests {
         assert_eq!(primes.len(), 25);
         assert!(is_prime(18_446_744_073_709_551_557)); // largest u64 prime
         assert!(!is_prime(3_215_031_751)); // strong pseudoprime to bases 2, 3, 5, 7
+    }
+
+    #[test]
+    fn add_mod_does_not_overflow() {
+        let m: u64 = u64::MAX - 58; // above 2^63
+        assert_eq!(add_mod(m - 1, 2, m), 1);
+        assert_eq!(add_mod(m - 1, m - 1, m), m - 2);
+        assert_eq!(add_mod(3, 4, 10), 7);
     }
 
     #[test]
