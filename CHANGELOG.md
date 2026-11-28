@@ -6,6 +6,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Only builds of a release tag get a build attestation, no longer the test
+  builds of a pull request. The README command checks the workflow and the
+  tag with `--cert-identity`.
+
 ## [0.4.1] - 2026-11-28
 
 ### Added

@@ -69,10 +69,18 @@ are noisy: compare runs with each other, not with local numbers.
 
 `.github/workflows/release.yml` runs when a GitHub release is published. It
 checks that the tag is `v` plus the crate version, builds the binary for
-Linux, macOS and Windows, and attaches the archives and their SHA-256 sums
-to the release. Run it by hand (`gh workflow run release.yml -f tag=vX.Y.Z`)
-to rebuild the assets of a release; a pull request that changes it runs the
-build without uploading.
+Linux, macOS and Windows, and attaches the archives, their SHA-256 sums and
+a signed build attestation to the release. Run it by hand to rebuild the
+assets of a release:
+
+```sh
+gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z
+```
+
+`--ref` runs the workflow from the tag, so the attestation names the tag
+and the README's `gh attestation verify --cert-identity` command accepts
+it; from `main`, it would name `refs/heads/main`. A pull request that
+changes the workflow runs the build without uploading or signing.
 
 `main` is protected: changes land through pull requests with a linear
 history, and the checks must pass before a merge.

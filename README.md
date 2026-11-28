@@ -116,7 +116,9 @@ which proves that the archive was built by this repository's release
 workflow from the tag. Check it with the [GitHub CLI](https://cli.github.com/):
 
 ```sh
-gh attestation verify "$A" --repo airvzxf/multiplication-inversed
+R=airvzxf/multiplication-inversed
+gh attestation verify "$A" --repo "$R" \
+  --cert-identity "https://github.com/$R/.github/workflows/release.yml@refs/tags/$V"
 ```
 
 On Windows, take `multiplication-inversed-$V-x86_64-pc-windows-msvc.zip`
