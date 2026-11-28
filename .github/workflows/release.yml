@@ -92,7 +92,8 @@ jobs:
           case "${{ matrix.target }}" in *windows*) exe=".exe" ;; esac
           out="$("$BIN-$TAG-${{ matrix.target }}/$BIN$exe" factor 221)"
           echo "$out"
-          [ "$out" = "13 × 17 = 221" ]
+          # The first line is the pair; a timing line follows it.
+          [ "${out%%$'\n'*}" = "13 × 17 = 221" ]
       - name: Upload to the release
         if: github.event_name != 'pull_request'
         env:
