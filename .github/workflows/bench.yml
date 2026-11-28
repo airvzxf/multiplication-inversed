@@ -1,7 +1,8 @@
 name: Bench
 
 # Shared runners are noisy: read these numbers as a trend between runs, not
-# as exact timings. Runs on demand and weekly, never on pull requests.
+# as exact timings. Each run is compared with the previous one (cached).
+# Runs on demand and weekly, never on pull requests.
 on:
   workflow_dispatch:
   schedule:
@@ -16,6 +17,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Kept outside target/ so the Rust cache never prunes or restores it.
+  CRITERION_HOME: ${{ github.workspace }}/criterion
 
 defaults:
   run:
@@ -31,27 +34,43 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src/multiplication-inversed
+      # The previous run's results become criterion's "base", so each run
+      # reports its change against the last one. Informative only.
+      - uses: actions/cache/restore@v6
+        with:
+          path: criterion
+          key: criterion-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: criterion-${{ runner.os }}-
       - run: cargo bench --locked --bench factor
+      - uses: actions/cache/save@v6
+        with:
+          path: criterion
+          key: criterion-${{ runner.os }}-${{ github.run_id }}
       - name: Summary
         run: |
           {
             echo "## Mean time per call ($(nproc) CPUs, $(rustc --version))"
             echo
-            echo "| Method | Input | Mean |"
-            echo "|---|---|---:|"
-            for file in target/criterion/semiprime/*/*/new/estimates.json; do
+            echo "| Method | Input | Mean | Change vs last run |"
+            echo "|---|---|---:|---:|"
+            for file in "$CRITERION_HOME"/semiprime/*/*/new/estimates.json; do
               dir="${file%/new/estimates.json}"
               input="${dir##*/}"
               method="$(basename "$(dirname "$dir")")"
-              jq -r --arg m "$method" --arg i "$input" '.mean.point_estimate
+              change="—"
+              if [ -f "$dir/change/estimates.json" ]; then
+                change="$(jq -r '.mean.point_estimate * 1000 | round / 10
+                  | if . > 0 then "+\(.) %" else "\(.) %" end' "$dir/change/estimates.json")"
+              fi
+              jq -r --arg m "$method" --arg i "$input" --arg c "$change" '.mean.point_estimate
                 | if . >= 1e6 then "\(. / 1e6 * 100 | round / 100) ms"
                   elif . >= 1e3 then "\(. / 1e3 * 100 | round / 100) µs"
                   else "\(. * 100 | round / 100) ns" end
-                | "| \($m) | \($i) | \(.) |"' "$file"
+                | "| \($m) | \($i) | \(.) | \($c) |"' "$file"
             done | sort -t'|' -k2,2 -k3,3V
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: criterion
-          path: src/multiplication-inversed/target/criterion
+          path: criterion
           retention-days: 90
