@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use clap::{Parser, Subcommand};
 use multiplication_inversed::baseline::{pollard_rho, trial_division};
 use multiplication_inversed::export::{write_csv, write_dot};

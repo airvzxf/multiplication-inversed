@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The lifting search as a tree, to look at it (DOT) or study it (CSV).
 //!
 //! Only useful for small numbers: the tree has about `0.4·√N` nodes in its

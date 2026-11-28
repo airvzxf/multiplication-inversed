@@ -6,7 +6,7 @@
 unmaintained = "workspace"
 
 [licenses]
-# Permissive licenses that allow use in this proprietary crate.
+# Permissive licenses, all compatible with this crate's AGPL-3.0-or-later.
 allow = [
     "Apache-2.0",
     "BSL-1.0",
@@ -18,7 +18,8 @@ allow = [
 confidence-threshold = 0.9
 
 [licenses.private]
-# This crate is not published (`publish = false`) and has its own license.
+# This crate is not published (`publish = false`); its own license is
+# AGPL-3.0-or-later (`Cargo.toml`), so only the dependencies are checked.
 ignore = true
 
 [bans]

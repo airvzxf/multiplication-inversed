@@ -1,10 +1,9 @@
 # Contributing to Inversed Multiplication
 
-This is proprietary software (see [LICENSE](LICENSE)). Contributions,
-suggestions and patches are accepted only with the prior written
-authorization of the copyright holder; unsolicited ones are not accepted.
-
-The rest of this guide is for authorized collaborators.
+This is free software under the GNU Affero General Public License,
+version 3 or any later version (see [LICENSE](LICENSE)). Issues and pull
+requests are welcome. By opening a pull request you agree that your
+contribution is licensed under the same terms (`AGPL-3.0-or-later`).
 
 ## Toolchain
 

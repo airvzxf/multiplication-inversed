@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Inverse multiplication: find the factors of `N` digit by digit, starting
 //! from the units.
 //!
