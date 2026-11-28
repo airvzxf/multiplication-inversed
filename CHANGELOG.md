@@ -6,6 +6,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `compare` and `bases` take `--jobs` to run the lifting search on several
+  threads. They still run on one thread by default, so the times compare
+  with the single-thread trial division and Pollard's rho; `compare` prints
+  a note when the lifting ran on more threads.
+
 ### Changed
 
 - The project is now free software under the GNU Affero General Public
