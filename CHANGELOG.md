@@ -6,6 +6,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Performance
+
+- Each node costs about 2.3 times less: the search runs on `u64` when `N`
+  fits, the carry is kept unsigned (pruning keeps `A·B ≤ N`), only the units
+  digits of `A` and `B` enter the digit equation, the table of digit
+  solutions is one flat array, and `N mod A` is tested only when `A` gets a
+  new digit. The nodes visited and the results are the same
+  (`1000003 × 1000033`: 39.6 ms → 16.7 ms).
+
 ## [0.2.2] - 2026-11-27
 
 ### Performance

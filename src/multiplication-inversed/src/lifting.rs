@@ -64,8 +64,8 @@
 //! At every node we test `N mod A == 0`: once `A` holds all the digits of the
 //! smaller factor, the pair is found without lifting the rest of `B`.
 
-use std::collections::BTreeSet;
 use std::fmt;
+use std::ops::{Add, Div, Mul, Rem, Sub};
 
 /// Smallest supported base.
 pub const MIN_BASE: u32 = 2;
@@ -158,14 +158,11 @@ pub struct LiftResult {
 pub struct Lifter {
     number: u64,
     radix: u32,
-    n: u128,
-    base: u128,
-    sqrt_n: u128,
+    sqrt_n: u64,
     /// `⌈√N⌉`: the larger factor `B` is never below it.
-    ceil_sqrt_n: u128,
+    ceil_sqrt_n: u64,
     max_level: u32,
-    /// `solutions[a0 * base + r]` lists every `db` with `a0·db ≡ r (mod base)`.
-    solutions: Vec<Vec<u128>>,
+    table: SolutionTable,
 }
 
 impl Lifter {
@@ -185,12 +182,10 @@ impl Lifter {
         Ok(Self {
             number: n,
             radix: base,
-            n: u128::from(n),
-            base: u128::from(base),
-            sqrt_n: u128::from(n.isqrt()),
-            ceil_sqrt_n: u128::from(ceil_sqrt(n)),
+            sqrt_n: n.isqrt(),
+            ceil_sqrt_n: ceil_sqrt(n),
             max_level: digit_count(n, base),
-            solutions: solution_table(base),
+            table: SolutionTable::new(base),
         })
     }
 
@@ -202,7 +197,7 @@ impl Lifter {
             b: 0,
             level: 0,
             modulus: 1,
-            carry: signed(self.n),
+            carry: i128::from(self.number),
         }
     }
 
@@ -227,73 +222,14 @@ impl Lifter {
     }
 
     /// Appends the valid candidates one level below `node` to `out`.
+    ///
+    /// `node` must come from [`Lifter::root`] or from the children of a node
+    /// of this search.
     pub fn push_children(&self, node: &Candidate, out: &mut Vec<Candidate>) {
-        if node.level >= self.max_level || self.a_is_determined(node) {
-            return;
-        }
-        let m: u128 = node.modulus;
-        let next_m: u128 = m * self.base;
-        let base: i128 = signed(self.base);
-
-        for da in 0..self.base {
-            let a: u128 = node.a + da * m;
-            let lower_a: u128 = lower_bound(a, next_m);
-            if lower_a > self.sqrt_n {
-                if a >= 2 {
-                    // From here on lower_a == a, and larger digits only make it bigger.
-                    break;
-                }
-                // a is 0 or 1: its bound is a + next_m, but the next digit may still fit.
-                continue;
-            }
-            // (N − A'·B')/m = carry − da·B − db·A', and it must end in 0.
-            // |carry| ≤ N + √N and da·B < base·N: everything fits in i128.
-            let partial: i128 = node.carry - signed(da * node.b);
-            let r: u128 = partial.rem_euclid(base) as u128;
-            let a0: u128 = a % self.base;
-
-            for &db in &self.solutions[(a0 * self.base + r) as usize] {
-                if node.carry == 0 && da == 0 && db == 0 {
-                    // A·B = N already: a leading zero on both only repeats this node.
-                    continue;
-                }
-                let b: u128 = node.b + db * m;
-                if lower_a * self.lower_b(b, next_m) > self.n {
-                    continue;
-                }
-                let shifted: i128 = partial - signed(db * a);
-                debug_assert_eq!(shifted.rem_euclid(base), 0);
-                out.push(Candidate {
-                    a,
-                    b,
-                    level: node.level + 1,
-                    modulus: next_m,
-                    carry: shifted / base,
-                });
-            }
-        }
-    }
-
-    /// Whether `A` has no value left but `node.a` itself.
-    ///
-    /// Every larger value with the same residue is at least `a + modulus`.
-    /// When that is above `√N`, `completed_pair` has already tested the only
-    /// possible `A`, and lifting more digits of `B` would only repeat it.
-    fn a_is_determined(&self, node: &Candidate) -> bool {
-        node.a >= 2 && node.a + node.modulus > self.sqrt_n
-    }
-
-    /// The smallest `B` with residue `r` modulo `m`.
-    ///
-    /// `A ≤ B` and `A·B = N` put `B` at `⌈√N⌉` or above, so the bound is the
-    /// first value of the residue class from there.
-    fn lower_b(&self, r: u128, m: u128) -> u128 {
-        let floor: u128 = self.ceil_sqrt_n.max(2);
-        if r >= floor {
-            r
-        } else {
-            r + (floor - r).div_ceil(m) * m
-        }
+        let search: Search<'_, u128> = self.search();
+        let mut children: Vec<Node<u128>> = Vec::new();
+        search.expand(&search.node_of(node), &mut children);
+        out.extend(children.iter().map(Node::candidate));
     }
 
     /// The factor pair completed by this node, if its `A` divides `N`.
@@ -301,7 +237,7 @@ impl Lifter {
     pub fn completed_pair(&self, node: &Candidate) -> Option<(u64, u64)> {
         // An `A` too large for a u64 is larger than N, so it cannot divide it.
         let a: u64 = u64::try_from(node.a).ok()?;
-        if a >= 2 && u128::from(a) <= self.sqrt_n && self.number.is_multiple_of(a) {
+        if a >= 2 && a <= self.sqrt_n && self.number.is_multiple_of(a) {
             Some((a, self.number / a))
         } else {
             None
@@ -314,21 +250,21 @@ impl Lifter {
     /// widest level.
     #[must_use]
     pub fn run(&self) -> LiftResult {
-        let mut pairs: BTreeSet<(u64, u64)> = BTreeSet::new();
-        let mut stats: LiftStats = LiftStats::default();
-        let mut stack: Vec<Candidate> = vec![self.root()];
+        let (pairs, stats): (Vec<(u64, u64)>, LiftStats) = self.search::<u64>().run();
+        LiftResult { pairs, stats }
+    }
 
-        while let Some(node) = stack.pop() {
-            stats.record(node.level);
-            if let Some(pair) = self.completed_pair(&node) {
-                pairs.insert(pair);
-            }
-            self.push_children(&node, &mut stack);
-        }
-
-        LiftResult {
-            pairs: pairs.into_iter().collect(),
-            stats,
+    fn search<W: Word>(&self) -> Search<'_, W> {
+        let ceil: W = W::from_u64(self.ceil_sqrt_n);
+        let two: W = W::from_u32(2);
+        Search {
+            n: W::from_u64(self.number),
+            base: W::from_u32(self.radix),
+            radix: self.radix,
+            sqrt_n: W::from_u64(self.sqrt_n),
+            b_floor: if ceil > two { ceil } else { two },
+            max_level: self.max_level,
+            table: &self.table,
         }
     }
 }
@@ -343,33 +279,285 @@ pub fn factor_pairs(n: u64, base: u32) -> Result<LiftResult, LiftError> {
     Ok(Lifter::new(n, base)?.run())
 }
 
-/// Converts a value to `i128` for the carry arithmetic.
+/// The unsigned integer the search runs on.
 ///
-/// `N` comes from a `u64` and every value converted here is below
-/// `base · base^digits(N) ≤ 36 · 36 · N < 2^75`, far from `2^127`.
-#[inline]
-fn signed(value: u128) -> i128 {
-    debug_assert!(i128::try_from(value).is_ok(), "{value} overflows i128");
-    value.cast_signed()
+/// Every value of a surviving node fits in the width of `N`: `A` and `B` are
+/// below `base·√N`, and the carry is between 0 and `N`.
+trait Word:
+    Copy
+    + Ord
+    + fmt::Debug
+    + Add<Output = Self>
+    + Sub<Output = Self>
+    + Mul<Output = Self>
+    + Div<Output = Self>
+    + Rem<Output = Self>
+{
+    const ZERO: Self;
+    fn from_u32(value: u32) -> Self;
+    fn from_u64(value: u64) -> Self;
+    fn checked_mul(self, other: Self) -> Option<Self>;
+    fn div_ceil(self, other: Self) -> Self;
+    /// The value of a remainder modulo the base.
+    fn small(self) -> u32;
+    fn to_u64(self) -> u64;
 }
 
-/// For each `(a0, r)`, every digit `db` with `a0·db ≡ r (mod base)`.
-///
-/// When `a0` is coprime with the base the list has exactly one digit.
-fn solution_table(base: u32) -> Vec<Vec<u128>> {
-    let base: u128 = u128::from(base);
-    let mut table: Vec<Vec<u128>> = vec![Vec::new(); (base * base) as usize];
-    for a0 in 0..base {
-        for db in 0..base {
-            table[(a0 * base + (a0 * db) % base) as usize].push(db);
+macro_rules! impl_word {
+    ($($t:ty),*) => {$(
+        impl Word for $t {
+            const ZERO: Self = 0;
+            #[inline]
+            fn from_u32(value: u32) -> Self {
+                value.into()
+            }
+            #[inline]
+            fn from_u64(value: u64) -> Self {
+                value.into()
+            }
+            #[inline]
+            fn checked_mul(self, other: Self) -> Option<Self> {
+                <$t>::checked_mul(self, other)
+            }
+            #[inline]
+            fn div_ceil(self, other: Self) -> Self {
+                <$t>::div_ceil(self, other)
+            }
+            #[inline]
+            #[expect(clippy::cast_possible_truncation, reason = "only called on values below the base")]
+            fn small(self) -> u32 {
+                debug_assert!(self < Self::from(MAX_BASE));
+                self as u32
+            }
+            #[inline]
+            fn to_u64(self) -> u64 {
+                u64::try_from(self).expect("the value comes from a u64")
+            }
+        }
+    )*};
+}
+
+impl_word!(u64, u128);
+
+/// A node of the search in the width `W`.
+#[derive(Debug, Clone, Copy)]
+struct Node<W> {
+    a: W,
+    b: W,
+    modulus: W,
+    /// `(N − A·B) / modulus`, never negative: pruning keeps `A·B ≤ N`.
+    carry: W,
+    level: u32,
+    /// The units digit of `A`, fixed from level 1 on.
+    a0: u32,
+    /// The units digit of `B`, fixed from level 1 on.
+    b0: u32,
+    /// `A` changed at this level, so it has not been tested yet.
+    fresh: bool,
+}
+
+impl Node<u128> {
+    fn candidate(&self) -> Candidate {
+        Candidate {
+            a: self.a,
+            b: self.b,
+            level: self.level,
+            modulus: self.modulus,
+            carry: i128::try_from(self.carry).expect("the carry is at most N"),
         }
     }
-    table
 }
 
-/// The smallest value a factor (≥ 2) can take when its residue is `r` modulo `m`.
-fn lower_bound(r: u128, m: u128) -> u128 {
-    if r >= 2 { r } else { r + m }
+/// One search, with its constants in the width `W`.
+struct Search<'t, W> {
+    n: W,
+    base: W,
+    radix: u32,
+    sqrt_n: W,
+    /// `max(⌈√N⌉, 2)`: the smallest value the larger factor can take.
+    b_floor: W,
+    max_level: u32,
+    table: &'t SolutionTable,
+}
+
+impl<W: Word> Search<'_, W> {
+    fn node_of(&self, c: &Candidate) -> Node<W> {
+        let base: u128 = u128::from(self.radix);
+        let carry: u64 = u64::try_from(c.carry).expect("the carry is between 0 and N");
+        let digit = |value: u128| u32::try_from(value % base).expect("a digit fits in u32");
+        Node {
+            a: W::from_u64(u64::try_from(c.a).expect("A is at most base·√N")),
+            b: W::from_u64(u64::try_from(c.b).expect("B is at most base·√N")),
+            modulus: W::from_u64(u64::try_from(c.modulus).expect("the modulus fits")),
+            carry: W::from_u64(carry),
+            level: c.level,
+            a0: digit(c.a),
+            b0: digit(c.b),
+            fresh: false,
+        }
+    }
+
+    fn root(&self) -> Node<W> {
+        Node {
+            a: W::ZERO,
+            b: W::ZERO,
+            modulus: W::from_u32(1),
+            carry: self.n,
+            level: 0,
+            a0: 0,
+            b0: 0,
+            fresh: false,
+        }
+    }
+
+    /// The smallest `B` with residue `r` modulo `m`: the first value of the
+    /// residue class from `max(⌈√N⌉, 2)` up.
+    #[inline]
+    fn lower_b(&self, r: W, m: W) -> W {
+        if r >= self.b_floor {
+            r
+        } else {
+            r + (self.b_floor - r).div_ceil(m) * m
+        }
+    }
+
+    /// Appends the valid children of `node` to `out`.
+    fn expand(&self, node: &Node<W>, out: &mut Vec<Node<W>>) {
+        let two: W = W::from_u32(2);
+        // Past the last digit, or `A` has no value left but its residue.
+        if node.level >= self.max_level || (node.a >= two && node.a + node.modulus > self.sqrt_n) {
+            return;
+        }
+        let radix: u32 = self.radix;
+        let m: W = node.modulus;
+        let next_m: W = m * self.base;
+        let carry_digit: u32 = (node.carry % self.base).small();
+
+        for da in 0..radix {
+            let step_a: W = W::from_u32(da);
+            let a: W = node.a + step_a * m;
+            let lower_a: W = if a >= two { a } else { a + next_m };
+            if lower_a > self.sqrt_n {
+                if a >= two {
+                    // From here on lower_a == a, and larger digits only make it bigger.
+                    break;
+                }
+                // a is 0 or 1: its bound is a + next_m, but the next digit may still fit.
+                continue;
+            }
+            // (N − A'·B')/m = carry − da·B − db·A' must end in 0. Only the
+            // units digits matter: B ends in b0 and A' ends in a0.
+            let (a0, b_units): (u32, u32) = if node.level == 0 {
+                (da, 0)
+            } else {
+                (node.a0, node.b0)
+            };
+            let r: u32 = (carry_digit + radix - da * b_units % radix) % radix;
+
+            for &db in self.table.digits(a0, r) {
+                let db: u32 = u32::from(db);
+                if node.carry == W::ZERO && da == 0 && db == 0 {
+                    // A·B = N already: a leading zero on both only repeats this node.
+                    continue;
+                }
+                let lift_b: W = W::from_u32(db);
+                let b: W = node.b + lift_b * m;
+                match lower_a.checked_mul(self.lower_b(b, next_m)) {
+                    Some(bound) if bound <= self.n => {}
+                    _ => continue,
+                }
+                // A'·B' ≤ N, so the new carry is not negative.
+                let spent: W = step_a * node.b + lift_b * a;
+                debug_assert!(spent <= node.carry);
+                let shifted: W = node.carry - spent;
+                debug_assert_eq!(shifted % self.base, W::ZERO);
+                out.push(Node {
+                    a,
+                    b,
+                    modulus: next_m,
+                    carry: shifted / self.base,
+                    level: node.level + 1,
+                    a0,
+                    b0: if node.level == 0 { db } else { node.b0 },
+                    fresh: da != 0,
+                });
+            }
+        }
+    }
+
+    /// The pair completed by `node`, tested only when its `A` is new.
+    #[inline]
+    fn completed(&self, node: &Node<W>) -> Option<(W, W)> {
+        let two: W = W::from_u32(2);
+        (node.fresh && node.a >= two && node.a <= self.sqrt_n && self.n % node.a == W::ZERO)
+            .then(|| (node.a, self.n / node.a))
+    }
+
+    fn run(&self) -> (Vec<(u64, u64)>, LiftStats) {
+        let mut pairs: Vec<(u64, u64)> = Vec::new();
+        let mut stats: LiftStats = LiftStats::default();
+        let mut stack: Vec<Node<W>> = vec![self.root()];
+
+        while let Some(node) = stack.pop() {
+            stats.record(node.level);
+            if let Some((a, b)) = self.completed(&node) {
+                pairs.push((a.to_u64(), b.to_u64()));
+            }
+            self.expand(&node, &mut stack);
+        }
+
+        pairs.sort_unstable();
+        pairs.dedup();
+        (pairs, stats)
+    }
+}
+
+/// For each `(a0, r)`, every digit `db` with `a0·db ≡ r (mod base)`, in one
+/// flat array.
+///
+/// When `a0` is coprime with the base the list has exactly one digit.
+#[derive(Debug, Clone)]
+struct SolutionTable {
+    radix: u32,
+    /// `digits[starts[i]..starts[i + 1]]` holds the digits of `i = a0·base + r`.
+    starts: Vec<u16>,
+    digits: Vec<u8>,
+}
+
+impl SolutionTable {
+    fn new(radix: u32) -> Self {
+        let size: usize = usize::try_from(radix * radix).expect("base² fits in usize");
+        let mut lists: Vec<Vec<u8>> = vec![Vec::new(); size];
+        for a0 in 0..radix {
+            for db in 0..radix {
+                let index: usize = Self::index(radix, a0, (a0 * db) % radix);
+                lists[index].push(u8::try_from(db).expect("a digit fits in u8"));
+            }
+        }
+        let mut starts: Vec<u16> = Vec::with_capacity(size + 1);
+        let mut digits: Vec<u8> = Vec::with_capacity(size);
+        for list in &lists {
+            starts.push(u16::try_from(digits.len()).expect("base² fits in u16"));
+            digits.extend_from_slice(list);
+        }
+        starts.push(u16::try_from(digits.len()).expect("base² fits in u16"));
+        Self {
+            radix,
+            starts,
+            digits,
+        }
+    }
+
+    #[inline]
+    fn index(radix: u32, a0: u32, r: u32) -> usize {
+        usize::try_from(a0 * radix + r).expect("an index below base² fits in usize")
+    }
+
+    #[inline]
+    fn digits(&self, a0: u32, r: u32) -> &[u8] {
+        let i: usize = Self::index(self.radix, a0, r);
+        &self.digits[usize::from(self.starts[i])..usize::from(self.starts[i + 1])]
+    }
 }
 
 /// `⌈√n⌉`.
@@ -495,15 +683,16 @@ mod tests {
 
     #[test]
     fn solution_table_is_unique_for_coprime_digits() {
-        let table: Vec<Vec<u128>> = solution_table(10);
+        let table: SolutionTable = SolutionTable::new(10);
         for a0 in [1, 3, 7, 9] {
             for r in 0..10 {
-                assert_eq!(table[a0 * 10 + r].len(), 1, "a0 = {a0}, r = {r}");
+                assert_eq!(table.digits(a0, r).len(), 1, "a0 = {a0}, r = {r}");
             }
         }
+        assert_eq!(table.digits(3, 1), &[7], "3·7 = 21");
         // 5·db ends in 0 or 5 only: five digits each.
-        assert_eq!(table[5 * 10].len(), 5);
-        assert!(table[5 * 10 + 1].is_empty(), "5·db never ends in 1");
+        assert_eq!(table.digits(5, 0), &[0, 2, 4, 6, 8]);
+        assert!(table.digits(5, 1).is_empty(), "5·db never ends in 1");
     }
 
     #[test]
@@ -518,14 +707,16 @@ mod tests {
     #[test]
     fn lower_bound_of_b_starts_at_the_square_root() {
         let lifter: Lifter = Lifter::new(100, 10).unwrap();
+        let search: Search<'_, u64> = lifter.search();
         // ⌈√100⌉ = 10: residue 3 mod 10 starts at 13, residue 0 at 10.
-        assert_eq!(lifter.lower_b(3, 10), 13);
-        assert_eq!(lifter.lower_b(0, 10), 10);
-        assert_eq!(lifter.lower_b(42, 100), 42);
+        assert_eq!(search.lower_b(3, 10), 13);
+        assert_eq!(search.lower_b(0, 10), 10);
+        assert_eq!(search.lower_b(42, 100), 42);
         // ⌈√2⌉ = 2, and a factor is never 0 or 1.
         let small: Lifter = Lifter::new(2, 10).unwrap();
-        assert_eq!(small.lower_b(1, 10), 11);
-        assert_eq!(small.lower_b(2, 10), 2);
+        let search: Search<'_, u64> = small.search();
+        assert_eq!(search.lower_b(1, 10), 11);
+        assert_eq!(search.lower_b(2, 10), 2);
     }
 
     #[test]
