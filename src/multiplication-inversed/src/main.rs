@@ -6,7 +6,7 @@ use multiplication_inversed::lifting::{LiftResult, Lifter, available_jobs};
 use multiplication_inversed::search_tree::SearchTree;
 use std::error::Error;
 use std::fs::File;
-use std::io::BufWriter;
+use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -75,9 +75,28 @@ enum Command {
     },
 }
 
+/// Like `println!`, but returns the write error instead of panicking, so a
+/// closed pipe (`factor 720 | head -1`) ends the program quietly.
+macro_rules! out {
+    () => {
+        writeln!(io::stdout())?
+    };
+    ($($arg:tt)*) => {
+        writeln!(io::stdout(), $($arg)*)?
+    };
+}
+
 fn main() -> ExitCode {
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
+        // The reader stopped reading (for example `| head`): not an error.
+        Err(error)
+            if error
+                .downcast_ref::<io::Error>()
+                .is_some_and(|e| e.kind() == io::ErrorKind::BrokenPipe) =>
+        {
+            ExitCode::SUCCESS
+        }
         Err(error) => {
             eprintln!("Error: {error}");
             ExitCode::FAILURE
@@ -121,22 +140,22 @@ fn factor(number: u128, base: u32, stats: bool, jobs: usize) -> Result<(), Box<d
     let (result, elapsed): (LiftResult, Duration) = timed(|| lifter.run_parallel(jobs));
 
     if result.pairs.is_empty() {
-        println!("{number} is prime: no pair A × B with 2 ≤ A ≤ B.");
+        out!("{number} is prime: no pair A × B with 2 ≤ A ≤ B.");
     } else {
         for (a, b) in &result.pairs {
-            println!("{a} × {b} = {number}");
+            out!("{a} × {b} = {number}");
         }
     }
     if stats {
-        println!();
-        println!("Candidates per level (base {base}):");
+        out!();
+        out!("Candidates per level (base {base}):");
         for (index, count) in result.stats.per_level.iter().enumerate() {
-            println!("  k = {:>2}: {count}", index + 1);
+            out!("  k = {:>2}: {count}", index + 1);
         }
-        println!("Peak: {}", result.stats.peak());
-        println!("Total: {}", result.stats.total_nodes);
+        out!("Peak: {}", result.stats.peak());
+        out!("Total: {}", result.stats.total_nodes);
     }
-    println!("Time: {elapsed:.2?}");
+    out!("Time: {elapsed:.2?}");
     Ok(())
 }
 
@@ -161,7 +180,7 @@ fn tree(
 
     let dot_path: PathBuf = name.with_extension("dot");
     write_dot(&tree, &mut BufWriter::new(File::create(&dot_path)?))?;
-    println!(
+    out!(
         "DOT file '{}' written ({} nodes).",
         dot_path.display(),
         tree.graph.node_count()
@@ -170,7 +189,7 @@ fn tree(
     if csv {
         let csv_path: PathBuf = name.with_extension("csv");
         write_csv(&tree, BufWriter::new(File::create(&csv_path)?))?;
-        println!("CSV file '{}' written.", csv_path.display());
+        out!("CSV file '{}' written.", csv_path.display());
     }
     Ok(())
 }
@@ -186,19 +205,22 @@ fn compare(number: u128, jobs: usize) -> Result<(), Box<dyn Error>> {
         .map(|narrow| timed(|| pollard_rho(narrow)));
 
     let smallest_lifted: Option<u128> = lift_result.pairs.first().map(|&(a, _)| a);
-    println!("N = {number}");
-    println!(
+    out!("N = {number}");
+    out!(
         "{:<22} {:>14} {:>16} {:>12}",
-        "method", "factor", "work", "time"
+        "method",
+        "factor",
+        "work",
+        "time"
     );
-    println!(
+    out!(
         "{:<22} {:>14} {:>16} {:>12.2?}",
         "lifting (all pairs)",
         show(smallest_lifted),
         format!("{} nodes", lift_result.stats.total_nodes),
         lift_time
     );
-    println!(
+    out!(
         "{:<22} {:>14} {:>16} {:>12.2?}",
         "trial division",
         show(smallest),
@@ -206,36 +228,43 @@ fn compare(number: u128, jobs: usize) -> Result<(), Box<dyn Error>> {
         trial_time
     );
     match rho {
-        Some((factor, rho_time)) => println!(
+        Some((factor, rho_time)) => out!(
             "{:<22} {:>14} {:>16} {:>12.2?}",
             "Pollard rho",
             show(factor.map(u128::from)),
             "-",
             rho_time
         ),
-        None => println!(
+        None => out!(
             "{:<22} {:>14} {:>16} {:>12}",
-            "Pollard rho", "-", "-", "N ≥ 2^64"
+            "Pollard rho",
+            "-",
+            "-",
+            "N ≥ 2^64"
         ),
     }
-    println!();
-    println!("Note: lifting lists every pair; trial division and rho stop at the first factor.");
+    out!();
+    out!("Note: lifting lists every pair; trial division and rho stop at the first factor.");
     if jobs > 1 {
-        println!("Note: lifting ran on {jobs} threads; trial division and rho ran on one.");
+        out!("Note: lifting ran on {jobs} threads; trial division and rho ran on one.");
     }
     Ok(())
 }
 
 fn compare_bases(number: u128, bases: &[u32], jobs: usize) -> Result<(), Box<dyn Error>> {
-    println!("N = {number}");
-    println!(
+    out!("N = {number}");
+    out!(
         "{:>5} {:>8} {:>14} {:>14} {:>12}",
-        "base", "levels", "peak", "total", "time"
+        "base",
+        "levels",
+        "peak",
+        "total",
+        "time"
     );
     for &base in bases {
         let lifter: Lifter = Lifter::new(number, base)?;
         let (result, elapsed): (LiftResult, Duration) = timed(|| lifter.run_parallel(jobs));
-        println!(
+        out!(
             "{:>5} {:>8} {:>14} {:>14} {:>12.2?}",
             base,
             result.stats.per_level.len(),
