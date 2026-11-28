@@ -1,7 +1,7 @@
 name: Bench
 
 # Shared runners are noisy: read these numbers as a trend between runs, not
-# as exact timings. Each run is compared with the previous one (cached).
+# as exact timings. Each run is compared with the previous one.
 # Runs on demand and weekly, never on pull requests.
 on:
   workflow_dispatch:
@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: read
+  # To download the criterion artifact of the previous run.
+  actions: read
 
 concurrency:
   group: bench
@@ -35,17 +37,24 @@ jobs:
         with:
           workspaces: src/multiplication-inversed
       # The previous run's results become criterion's "base", so each run
-      # reports its change against the last one. Informative only.
-      - uses: actions/cache/restore@v6
-        with:
-          path: criterion
-          key: criterion-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: criterion-${{ runner.os }}-
+      # reports its change against the last one. They come from that run's
+      # artifact (kept 90 days), not from the cache, which GitHub drops
+      # after 7 days unused: as long as the weekly schedule. Informative
+      # only: without a previous run the change column shows "—".
+      - name: Previous results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous="$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow bench.yml --branch main --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')"
+          if [ -n "$previous" ] && gh run download "$previous" \
+              --repo "$GITHUB_REPOSITORY" --name criterion --dir "$CRITERION_HOME"; then
+            echo "Comparing with run $previous."
+          else
+            echo "No previous results: nothing to compare with."
+          fi
       - run: cargo bench --locked --bench factor
-      - uses: actions/cache/save@v6
-        with:
-          path: criterion
-          key: criterion-${{ runner.os }}-${{ github.run_id }}
       - name: Summary
         run: |
           {
