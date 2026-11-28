@@ -62,7 +62,7 @@ dependencies.
 
 `.github/workflows/bench.yml` runs `cargo bench` on demand (`gh workflow run
 bench.yml`) and once a week. It writes the mean times, and the change since
-the previous run (kept in the Actions cache), to the job summary, and keeps
+the previous run (taken from that run's artifact), to the job summary, and keeps
 the criterion reports as the `criterion` artifact. Shared runners
 are noisy: compare runs with each other, not with local numbers.
 
