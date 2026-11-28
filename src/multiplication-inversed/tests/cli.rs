@@ -257,6 +257,43 @@ fn tree_warns_when_the_node_limit_cuts_it() {
 }
 
 #[test]
+fn tree_rejects_a_node_limit_of_zero() {
+    let dir: PathBuf = scratch_dir("tree_zero_nodes");
+    let name: PathBuf = dir.join("factors");
+    let output: Output = run(&[
+        "tree",
+        "100160063",
+        "--max-nodes",
+        "0",
+        "--name",
+        name.to_str().unwrap(),
+    ]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("at least 1 node"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!dir.join("factors.dot").exists());
+}
+
+#[test]
+fn tree_target_only_keeps_the_root_of_a_prime() {
+    let dir: PathBuf = scratch_dir("tree_target_only_prime");
+    let name: PathBuf = dir.join("factors");
+    let output: Output = run(&[
+        "tree",
+        "7",
+        "--target-only",
+        "--name",
+        name.to_str().unwrap(),
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let dot: String = fs::read_to_string(dir.join("factors.dot")).expect("the DOT file exists");
+    assert!(dot.contains("digraph"), "{dot}");
+}
+
+#[test]
 fn compare_and_bases_count_the_same_nodes_on_any_number_of_jobs() {
     // Every column but the time is the same on one thread and on four.
     let columns = |args: &[&str]| -> Vec<Vec<String>> {

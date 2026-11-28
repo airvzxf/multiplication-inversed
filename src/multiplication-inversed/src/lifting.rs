@@ -271,8 +271,8 @@ impl Lifter {
 
     /// Runs the whole search with a depth-first walk.
     ///
-    /// Memory stays proportional to `base × digits`, not to the width of the
-    /// widest level. The search runs on `u64` when `N` fits in it, which is
+    /// Memory stays proportional to `base² × digits` at worst, not to the
+    /// width of the widest level. The search runs on `u64` when `N` fits in it, which is
     /// faster, and on `u128` otherwise.
     #[must_use]
     pub fn run(&self) -> LiftResult {
