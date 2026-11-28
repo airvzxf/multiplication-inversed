@@ -72,7 +72,10 @@ jobs:
           exe=""
           case "${{ matrix.target }}" in *windows*) exe=".exe" ;; esac
           cp "src/multiplication-inversed/target/${{ matrix.target }}/release/$BIN$exe" "$name/"
-          cp LICENSE README.md CHANGELOG.md "$name/"
+          # Old tags may lack some of these (v0.2.0 has no CHANGELOG.md).
+          for doc in LICENSE README.md CHANGELOG.md; do
+            if [ -f "$doc" ]; then cp "$doc" "$name/"; fi
+          done
           if [ -n "$exe" ]; then
             7z a -bd "$name.zip" "$name" > /dev/null
             archive="$name.zip"
