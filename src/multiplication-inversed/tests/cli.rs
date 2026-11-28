@@ -62,13 +62,40 @@ fn factor_in_another_base_finds_the_same_pairs() {
 
 #[test]
 fn factor_stats_prints_the_levels() {
-    let output: Output = run(&["factor", "221", "--stats"]);
-    assert!(output.status.success(), "{}", stderr(&output));
-    let text: String = stdout(&output);
-    assert!(text.contains("Candidates per level (base 10):"), "{text}");
-    assert!(text.contains("k =  1: "), "{text}");
-    assert!(text.contains("Peak: "), "{text}");
-    assert!(text.contains("Total: "), "{text}");
+    let without_time = |number: &str| -> String {
+        let output: Output = run(&["factor", number, "--stats", "--jobs", "1"]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        let text: String = stdout(&output);
+        let time: &str = text.lines().last().unwrap_or_default();
+        assert!(time.starts_with("Time: "), "{text}");
+        text.lines()
+            .filter(|line| !line.starts_with("Time: "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(
+        without_time("221"),
+        "13 × 17 = 221\n\
+         \n\
+         Candidates per level (base 10):\n\
+         \x20 k =  1: 3\n\
+         \x20 k =  2: 1\n\
+         Peak: 3\n\
+         Total: 4"
+    );
+    assert_eq!(
+        without_time("100160063"),
+        "10007 × 10009 = 100160063\n\
+         \n\
+         Candidates per level (base 10):\n\
+         \x20 k =  1: 4\n\
+         \x20 k =  2: 40\n\
+         \x20 k =  3: 400\n\
+         \x20 k =  4: 2768\n\
+         \x20 k =  5: 3\n\
+         Peak: 2768\n\
+         Total: 3215"
+    );
 }
 
 #[test]
