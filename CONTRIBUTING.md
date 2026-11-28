@@ -54,13 +54,16 @@ request and once a week:
 - **Test:** unit, CLI, oracle and doc tests, plus a build of the benchmark.
 - **MSRV:** `cargo check` with the minimum supported Rust version.
 - **Dependencies:** `cargo deny check` (advisories, licenses, bans, sources).
+- **Coverage:** the tests under `cargo llvm-cov`; the line, function and
+  region totals go to the job summary. Informative: it never fails CI.
 
 The weekly run catches new security advisories against the current
 dependencies.
 
 `.github/workflows/bench.yml` runs `cargo bench` on demand (`gh workflow run
-bench.yml`) and once a week. It writes the mean times to the job summary
-and keeps the criterion reports as the `criterion` artifact. Shared runners
+bench.yml`) and once a week. It writes the mean times, and the change since
+the previous run (kept in the Actions cache), to the job summary, and keeps
+the criterion reports as the `criterion` artifact. Shared runners
 are noisy: compare runs with each other, not with local numbers.
 
 `.github/workflows/release.yml` runs when a GitHub release is published. It
