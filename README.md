@@ -100,7 +100,7 @@ has an archive for Linux and macOS (x86_64 and aarch64) and for Windows
 (x86_64), each with a `.sha256` file:
 
 ```sh
-V=v0.4.0
+V=v0.4.1
 T=x86_64-unknown-linux-gnu   # or aarch64-unknown-linux-gnu,
                              # x86_64-apple-darwin, aarch64-apple-darwin
 A=multiplication-inversed-$V-$T.tar.gz
@@ -111,9 +111,9 @@ tar xzf "$A"
 B=./multiplication-inversed-$V-$T/multiplication-inversed
 ```
 
-Releases after v0.4.0 also carry a signed build attestation, which proves
-that the archive was built by this repository's release workflow from the
-tag. Check it with the [GitHub CLI](https://cli.github.com/):
+From v0.4.1 on, each release also carries a signed build attestation,
+which proves that the archive was built by this repository's release
+workflow from the tag. Check it with the [GitHub CLI](https://cli.github.com/):
 
 ```sh
 gh attestation verify "$A" --repo airvzxf/multiplication-inversed

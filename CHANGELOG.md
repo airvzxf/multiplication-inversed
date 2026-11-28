@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-28
+
 ### Added
 
 - `SECURITY.md`: report vulnerabilities privately through GitHub. Issue
@@ -155,7 +157,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - First graph-based version (not tagged).
 
-[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/airvzxf/multiplication-inversed/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/airvzxf/multiplication-inversed/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.1...v0.2.2
