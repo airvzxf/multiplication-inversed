@@ -6,6 +6,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Performance
+
+- The larger factor is bounded from `⌈√N⌉` within its residue class, and a
+  branch stops as soon as its smaller factor has no value left but its
+  residue. The search visits about 47 % fewer nodes and runs about twice as
+  fast (`10007 × 10009`: 3 215 nodes instead of 5 985, peak 2 768 instead
+  of 4 000). The results are the same.
+
 ## [0.2.1] - 2026-11-27
 
 ### Added
