@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-27
+
 ### Added
 
 - Parallel search: `Lifter::run_parallel(jobs)` expands the first levels,
@@ -14,6 +16,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   default. The pairs and the statistics are the same as those of the
   sequential search (`1000003 × 1000033`: 16.4 ms on 1 thread, 8.5 ms on 2,
   5.1 ms on 4, 4.0 ms on 8).
+- Each GitHub release carries prebuilt binaries for Linux (x86_64,
+  aarch64), macOS (x86_64, aarch64) and Windows (x86_64), with SHA-256 sums.
+- A `Bench` workflow runs the benchmarks on demand and once a week, and
+  keeps the criterion reports as an artifact.
+- The CLI test of `factor --stats` checks every level count, the peak and
+  the total.
 
 ### Changed
 
@@ -25,6 +33,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   still runs on `u64` when `N` fits, at the same speed.
 - `compare` prints `-` for Pollard's rho when `N ≥ 2⁶⁴`; it stays a `u64`
   method.
+- The cost table in the README is measured again with this version.
 
 ### Performance
 
@@ -105,7 +114,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - First graph-based version (not tagged).
 
-[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/airvzxf/multiplication-inversed/releases/tag/v0.2.0
