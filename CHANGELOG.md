@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-28
+
 ### Added
 
 - `compare` and `bases` take `--jobs` to run the lifting search on several
@@ -19,11 +21,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   License, version 3 or later (`AGPL-3.0-or-later`), instead of a
   proprietary license. `Cargo.toml` declares the SPDX identifier, and
   contributions are welcome under the same terms.
+- The `Bench` workflow compares each run with the previous one and shows
+  the change in the job summary.
+- CI has a `Coverage` job that writes the test coverage to the job summary
+  (informative, no threshold).
+- The README explains how to install a prebuilt binary from a release.
 
 ### Fixed
 
 - The CLI no longer panics when its output is closed early, as in
   `factor 720 | head -1`: it stops writing and exits with status 0.
+- The release workflow packages only the documents a tag has, so v0.2.0
+  (which has no `CHANGELOG.md`) now has prebuilt binaries too.
 
 ## [0.3.0] - 2026-11-27
 
@@ -133,7 +142,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - First graph-based version (not tagged).
 
-[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/airvzxf/multiplication-inversed/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/airvzxf/multiplication-inversed/compare/v0.2.0...v0.2.1
