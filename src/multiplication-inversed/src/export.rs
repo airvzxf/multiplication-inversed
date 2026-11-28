@@ -23,6 +23,10 @@ fn node_label(tree: &SearchTree, node: &TreeNode) -> String {
 /// Writes the tree as a Graphviz DOT document.
 ///
 /// Nodes on the way to a factor pair are filled; completed pairs are green.
+///
+/// # Errors
+///
+/// Any I/O error from `out`.
 pub fn write_dot<W: Write>(tree: &SearchTree, out: &mut W) -> io::Result<()> {
     writeln!(out, "digraph lifting {{")?;
     writeln!(out, "    rankdir=TB;")?;
@@ -53,6 +57,10 @@ pub fn write_dot<W: Write>(tree: &SearchTree, out: &mut W) -> io::Result<()> {
 }
 
 /// Writes one row per node: id, parent, level, both residues, the carry, and flags.
+///
+/// # Errors
+///
+/// Any I/O error from `out`, including the ones the CSV writer reports.
 pub fn write_csv<W: Write>(tree: &SearchTree, out: W) -> io::Result<()> {
     let mut writer: csv::Writer<W> = csv::Writer::from_writer(out);
     writer.write_record([

@@ -119,6 +119,7 @@ pub struct LiftStats {
 
 impl LiftStats {
     /// The widest level of the search.
+    #[must_use]
     pub fn peak(&self) -> u64 {
         self.per_level.iter().copied().max().unwrap_or(0)
     }
@@ -158,6 +159,11 @@ pub struct Lifter {
 
 impl Lifter {
     /// Prepares the search for `n` in `base`.
+    ///
+    /// # Errors
+    ///
+    /// [`LiftError::NumberTooSmall`] if `n < 2`, and [`LiftError::InvalidBase`]
+    /// if `base` is outside `MIN_BASE..=MAX_BASE`.
     pub fn new(n: u64, base: u32) -> Result<Self, LiftError> {
         if n < 2 {
             return Err(LiftError::NumberTooSmall(n));
@@ -175,27 +181,31 @@ impl Lifter {
     }
 
     /// The root of the search: no digit fixed yet, so the carry is `N`.
+    #[must_use]
     pub fn root(&self) -> Candidate {
         Candidate {
             a: 0,
             b: 0,
             level: 0,
             modulus: 1,
-            carry: self.n as i128,
+            carry: signed(self.n),
         }
     }
 
     /// The number being factored.
+    #[must_use]
     pub fn number(&self) -> u64 {
-        self.n as u64
+        u64::try_from(self.n).expect("N comes from a u64")
     }
 
     /// The base used for the digits.
+    #[must_use]
     pub fn base(&self) -> u32 {
-        self.base as u32
+        u32::try_from(self.base).expect("the base comes from a u32")
     }
 
     /// The valid candidates one level below `node`, after pruning.
+    #[must_use]
     pub fn children(&self, node: &Candidate) -> Vec<Candidate> {
         let mut out: Vec<Candidate> = Vec::new();
         self.push_children(node, &mut out);
@@ -209,7 +219,7 @@ impl Lifter {
         }
         let m: u128 = node.modulus;
         let next_m: u128 = m * self.base;
-        let base: i128 = self.base as i128;
+        let base: i128 = signed(self.base);
 
         for da in 0..self.base {
             let a: u128 = node.a + da * m;
@@ -224,7 +234,7 @@ impl Lifter {
             }
             // (N − A'·B')/m = carry − da·B − db·A', and it must end in 0.
             // |carry| ≤ N + √N and da·B < base·N: everything fits in i128.
-            let partial: i128 = node.carry - (da * node.b) as i128;
+            let partial: i128 = node.carry - signed(da * node.b);
             let r: u128 = partial.rem_euclid(base) as u128;
             let a0: u128 = a % self.base;
 
@@ -237,7 +247,7 @@ impl Lifter {
                 if lower_a * lower_bound(b, next_m) > self.n {
                     continue;
                 }
-                let shifted: i128 = partial - (db * a) as i128;
+                let shifted: i128 = partial - signed(db * a);
                 debug_assert_eq!(shifted.rem_euclid(base), 0);
                 out.push(Candidate {
                     a,
@@ -251,10 +261,15 @@ impl Lifter {
     }
 
     /// The factor pair completed by this node, if its `A` divides `N`.
+    #[must_use]
     pub fn completed_pair(&self, node: &Candidate) -> Option<(u64, u64)> {
         let a: u128 = node.a;
         if a >= 2 && a <= self.sqrt_n && self.n.is_multiple_of(a) {
-            Some((a as u64, (self.n / a) as u64))
+            // Both are divisors of N, which comes from a u64.
+            Some((
+                u64::try_from(a).expect("a divisor of N fits in u64"),
+                u64::try_from(self.n / a).expect("a divisor of N fits in u64"),
+            ))
         } else {
             None
         }
@@ -264,6 +279,7 @@ impl Lifter {
     ///
     /// Memory stays proportional to `base × digits`, not to the width of the
     /// widest level.
+    #[must_use]
     pub fn run(&self) -> LiftResult {
         let mut pairs: BTreeSet<(u64, u64)> = BTreeSet::new();
         let mut stats: LiftStats = LiftStats::default();
@@ -285,8 +301,23 @@ impl Lifter {
 }
 
 /// Every factor pair of `n`, searched digit by digit in `base`.
+///
+/// # Errors
+///
+/// The same as [`Lifter::new`]: `n < 2` or a base outside
+/// `MIN_BASE..=MAX_BASE`.
 pub fn factor_pairs(n: u64, base: u32) -> Result<LiftResult, LiftError> {
     Ok(Lifter::new(n, base)?.run())
+}
+
+/// Converts a value to `i128` for the carry arithmetic.
+///
+/// `N` comes from a `u64` and every value converted here is below
+/// `base · base^digits(N) ≤ 36 · 36 · N < 2^75`, far from `2^127`.
+#[inline]
+fn signed(value: u128) -> i128 {
+    debug_assert!(i128::try_from(value).is_ok(), "{value} overflows i128");
+    value.cast_signed()
 }
 
 /// For each `(a0, r)`, every digit `db` with `a0·db ≡ r (mod base)`.
@@ -309,6 +340,7 @@ fn lower_bound(r: u128, m: u128) -> u128 {
 }
 
 /// How many digits `n` has in `base`.
+#[must_use]
 pub fn digit_count(mut n: u64, base: u32) -> u32 {
     let base: u64 = u64::from(base);
     let mut count: u32 = 1;
@@ -398,7 +430,10 @@ mod tests {
         assert_eq!(level3.len(), 400);
         for c in &level3 {
             assert_eq!((c.a * c.b) % 1_000, 100_160_063 % 1_000);
-            assert_eq!(c.carry, (100_160_063 - (c.a * c.b) as i128) / 1_000);
+            assert_eq!(
+                c.carry,
+                (100_160_063 - i128::try_from(c.a * c.b).unwrap()) / 1_000
+            );
         }
     }
 
@@ -439,5 +474,25 @@ mod tests {
         assert_eq!(digit_count(10, 10), 2);
         assert_eq!(digit_count(255, 2), 8);
         assert_eq!(digit_count(u64::MAX, 10), 20);
+    }
+
+    #[test]
+    fn carry_arithmetic_stays_exact_for_the_largest_number() {
+        // u64::MAX in base 36 has the largest products the carry arithmetic
+        // sees; `signed` checks in debug builds that each one fits in i128.
+        let lifter: Lifter = Lifter::new(u64::MAX, 36).unwrap();
+        let n: i128 = i128::from(u64::MAX);
+        let mut level: Vec<Candidate> = vec![lifter.root()];
+        for _ in 0..3 {
+            level = level.iter().flat_map(|c| lifter.children(c)).collect();
+            assert!(!level.is_empty());
+            for c in &level {
+                let product: i128 = i128::try_from(c.a * c.b).unwrap();
+                let modulus: i128 = i128::try_from(c.modulus).unwrap();
+                assert_eq!(n - product, c.carry * modulus);
+            }
+        }
+        assert_eq!(lifter.number(), u64::MAX);
+        assert_eq!(lifter.base(), 36);
     }
 }

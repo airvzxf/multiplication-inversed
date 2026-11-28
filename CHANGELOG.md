@@ -18,6 +18,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - `CONTRIBUTING.md` follows the proprietary license and documents the
   checks, hooks and CI.
+- Integer conversions are explicit: `try_from` where a value only fits by an
+  invariant, and a checked helper for the carry arithmetic, with a test at
+  `N = u64::MAX`.
+- Public functions that only compute a value are `#[must_use]`, and the ones
+  that return `Result` document their errors.
 
 ## [0.2.0] - 2026-11-27
 
