@@ -6,6 +6,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Parallel search: `Lifter::run_parallel(jobs)` expands the first levels,
+  then walks the subtrees on `jobs` threads; `available_jobs()` gives the
+  number of cores. `factor --jobs N` sets the threads and uses every core by
+  default. The pairs and the statistics are the same as those of the
+  sequential search (`1000003 × 1000033`: 16.4 ms on 1 thread, 8.5 ms on 2,
+  5.1 ms on 4, 4.0 ms on 8).
+
 ### Changed
 
 - **Breaking:** `N` can now be any `u128` (up to `2¹²⁸ − 1`). `Lifter::new`,

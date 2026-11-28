@@ -95,12 +95,17 @@ B=target/release/multiplication-inversed
 $B factor 720                   # every pair of 720
 $B factor 100160063 --stats     # candidates per level
 $B factor 1000 --base 7         # the same search in base 7
+$B factor 100160063 --jobs 1    # on one thread (default: every core)
 $B compare 1000036000099        # lifting vs trial division vs Pollard's rho
 $B bases 1000036000099          # cost in bases 2, 3, 6, 10, 16 and 30
 $B tree 8633 --csv              # factors.dot and factors.csv (search tree)
 $B tree 8633 --target-only      # only the path to the factors
 dot -Tsvg factors.dot -o factors.svg
 ```
+
+`factor` splits the search into subtrees and walks them on every core of
+the machine (`--jobs` sets the number of threads). The pairs and the
+`--stats` counts are the same on any number of threads.
 
 `N` goes up to `2¹²⁸ − 1` (the search runs on 64-bit words while `N` fits
 in them, and on 128-bit words above). The cost still grows like `√N`, so a
