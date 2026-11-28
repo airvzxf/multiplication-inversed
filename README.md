@@ -102,8 +102,9 @@ dot -Tsvg factors.dot -o factors.svg
 ## Development
 
 ```sh
-cargo test                     # unit tests and the trial-division oracle
+cargo test                     # unit, CLI and trial-division oracle tests
 cargo clippy --all-targets -- -D warnings
+cargo deny check               # advisories and licenses of the dependencies
 cargo bench --bench factor     # criterion: lifting, trial division, rho
 ```
 

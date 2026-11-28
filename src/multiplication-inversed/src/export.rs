@@ -136,4 +136,61 @@ mod tests {
         assert_eq!(text.lines().count(), tree.graph.node_count() + 1);
         assert!(text.contains(",13,17\n"));
     }
+
+    fn csv_rows(tree: &SearchTree) -> Vec<Vec<String>> {
+        let mut out: Vec<u8> = Vec::new();
+        write_csv(tree, &mut out).unwrap();
+        csv::Reader::from_reader(out.as_slice())
+            .records()
+            .map(|record| record.unwrap().iter().map(String::from).collect())
+            .collect()
+    }
+
+    #[test]
+    fn csv_header_names_every_column() {
+        let mut out: Vec<u8> = Vec::new();
+        write_csv(&tree(), &mut out).unwrap();
+        let text: String = String::from_utf8(out).unwrap();
+        assert_eq!(
+            text.lines().next(),
+            Some(
+                "id,parent,level,modulus,a_residue,b_residue,carry,\
+                 on_success_path,completed_a,completed_b"
+            )
+        );
+    }
+
+    #[test]
+    fn csv_root_row_has_no_parent_and_carries_n() {
+        let rows: Vec<Vec<String>> = csv_rows(&tree());
+        let root: &Vec<String> = &rows[0];
+        assert_eq!(root[1], "", "the root has no parent");
+        assert_eq!(root[2], "0", "level");
+        assert_eq!(root[3], "1", "modulus");
+        assert_eq!(root[6], "221", "carry");
+        assert_eq!(root[7], "true", "the root leads to the pair");
+        // Every other row points at an earlier row as its parent.
+        for row in &rows[1..] {
+            let parent: usize = row[1].parse().unwrap();
+            let id: usize = row[0].parse().unwrap();
+            assert!(parent < id, "{row:?}");
+        }
+    }
+
+    #[test]
+    fn success_only_tree_exports_just_the_path() {
+        let tree: SearchTree = tree().success_only();
+        let rows: Vec<Vec<String>> = csv_rows(&tree);
+        assert_eq!(rows.len(), tree.graph.node_count());
+        assert!(rows.iter().all(|row| row[7] == "true"), "{rows:?}");
+
+        let mut out: Vec<u8> = Vec::new();
+        write_dot(&tree, &mut out).unwrap();
+        let dot: String = String::from_utf8(out).unwrap();
+        let edges: Vec<&str> = dot.lines().filter(|l| l.contains(" -> ")).collect();
+        assert_eq!(edges.len(), tree.graph.node_count() - 1, "{dot}");
+        assert!(edges.iter().all(|e| e.contains("color=red")), "{dot}");
+        let nodes: Vec<&str> = dot.lines().filter(|l| l.contains("[label=")).collect();
+        assert!(nodes.iter().all(|n| n.contains("style=filled")), "{dot}");
+    }
 }

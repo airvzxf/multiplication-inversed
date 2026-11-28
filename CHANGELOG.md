@@ -13,6 +13,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Dependabot updates for Cargo dependencies and GitHub Actions.
 - `rust-version = "1.88"` in `Cargo.toml`.
 - This changelog.
+- End-to-end tests of the command-line interface (`tests/cli.rs`) and more
+  tests of the DOT and CSV export.
+- CI builds the documentation with warnings denied, and a `Dependencies`
+  job runs `cargo deny check` (`deny.toml`) on every push, every pull request
+  and once a week.
 
 ### Changed
 

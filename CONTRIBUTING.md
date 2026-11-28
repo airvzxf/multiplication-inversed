@@ -21,7 +21,13 @@ cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --all-targets --locked
 cargo bench --no-run --locked
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked
+cargo deny check               # needs `cargo install cargo-deny`
 ```
+
+`cargo deny` reads `deny.toml`: it rejects dependencies with a known
+vulnerability, a license outside the allowed list, or a source other than
+crates.io.
 
 ## Pre-commit hooks
 
@@ -41,15 +47,20 @@ pre-commit install
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and on every pull
-request:
+`.github/workflows/ci.yml` runs on every push to `main`, on every pull
+request and once a week:
 
-- **Format and clippy:** `cargo fmt --check` and clippy with warnings denied.
-- **Test:** unit, oracle and doc tests, plus a build of the benchmark.
+- **Format and clippy:** `cargo fmt --check`, clippy (including
+  `clippy::pedantic`) and the documentation build, with warnings denied.
+- **Test:** unit, CLI, oracle and doc tests, plus a build of the benchmark.
 - **MSRV:** `cargo check` with the minimum supported Rust version.
+- **Dependencies:** `cargo deny check` (advisories, licenses, bans, sources).
+
+The weekly run catches new security advisories against the current
+dependencies.
 
 `main` is protected: changes land through pull requests with a linear
-history, and all three checks must pass before a merge.
+history, and the checks must pass before a merge.
 
 Dependabot (`.github/dependabot.yml`) opens weekly pull requests for Cargo
 dependencies and GitHub Actions.
