@@ -6,6 +6,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `SECURITY.md`: report vulnerabilities privately through GitHub. Issue
+  forms for bugs and feature requests, and a pull request template.
+
 ## [0.4.0] - 2026-11-28
 
 ### Added
