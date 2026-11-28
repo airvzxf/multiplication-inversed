@@ -1,0 +1,30 @@
+# cargo-deny: known vulnerabilities, licenses, duplicate crates and sources.
+# CI runs `cargo deny check`; see CONTRIBUTING.md.
+
+[advisories]
+# Unmaintained crates are reported, but only for direct dependencies.
+unmaintained = "workspace"
+
+[licenses]
+# Permissive licenses that allow use in this proprietary crate.
+allow = [
+    "Apache-2.0",
+    "BSL-1.0",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+# This crate is not published (`publish = false`) and has its own license.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
