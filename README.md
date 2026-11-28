@@ -111,6 +111,14 @@ tar xzf "$A"
 B=./multiplication-inversed-$V-$T/multiplication-inversed
 ```
 
+Releases after v0.4.0 also carry a signed build attestation, which proves
+that the archive was built by this repository's release workflow from the
+tag. Check it with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify "$A" --repo airvzxf/multiplication-inversed
+```
+
 On Windows, take `multiplication-inversed-$V-x86_64-pc-windows-msvc.zip`
 and check it with `Get-FileHash` in PowerShell against the `.sha256` file.
 

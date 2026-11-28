@@ -17,6 +17,9 @@ on:
 
 permissions:
   contents: write
+  # Signs the build provenance of each archive (the attest step below).
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release-${{ github.event.release.tag_name || inputs.tag || github.ref }}
@@ -97,6 +100,17 @@ jobs:
           echo "$out"
           # The first line is the pair; a timing line follows it.
           [ "${out%%$'\n'*}" = "13 × 17 = 221" ]
+      - name: Attest the build provenance
+        # Lets anyone check that the archive was built here, from this tag:
+        # gh attestation verify <archive> --repo <owner>/<repo>
+        # It also runs on a pull request from this repository, to test the
+        # step; a fork has no token to sign with.
+        if: >-
+          github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ env.ARCHIVE }}
       - name: Upload to the release
         if: github.event_name != 'pull_request'
         env:

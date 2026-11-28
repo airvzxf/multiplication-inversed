@@ -12,6 +12,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   forms for bugs and feature requests, and a pull request template.
 - `CODE_OF_CONDUCT.md`: the Contributor Covenant 2.1, with an e-mail
   address for reports.
+- Release archives carry a signed build attestation; check it with
+  `gh attestation verify <archive> --repo airvzxf/multiplication-inversed`.
 
 ## [0.4.0] - 2026-11-28
 
