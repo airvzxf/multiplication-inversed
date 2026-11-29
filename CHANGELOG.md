@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-11-29
+
 ### Added
 
 - `factor --progress` shows on stderr, every second, how many nodes the
@@ -203,7 +205,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - First graph-based version (not tagged).
 
-[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/airvzxf/multiplication-inversed/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/airvzxf/multiplication-inversed/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/airvzxf/multiplication-inversed/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/airvzxf/multiplication-inversed/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/airvzxf/multiplication-inversed/compare/v0.3.0...v0.4.0
