@@ -377,3 +377,19 @@ fn no_warning_for_a_small_n() {
     let output: Output = run(&["factor", "720"]);
     assert!(!stderr(&output).contains("Warning"), "{}", stderr(&output));
 }
+
+#[test]
+fn factor_with_progress_finds_the_same_pairs() {
+    let plain: Output = run(&["factor", "100160063", "--jobs", "1"]);
+    let with: Output = run(&["factor", "100160063", "--jobs", "1", "--progress"]);
+    assert!(with.status.success(), "{}", stderr(&with));
+    let pairs = |o: &Output| -> Vec<String> {
+        stdout(o)
+            .lines()
+            .filter(|l| l.contains(" × "))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(pairs(&with), pairs(&plain));
+    assert_eq!(pairs(&with), vec!["10007 × 10009 = 100160063".to_owned()]);
+}

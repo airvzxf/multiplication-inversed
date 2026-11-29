@@ -6,6 +6,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `factor --progress` shows on stderr, every second, how many nodes the
+  search has visited and how many subtrees it has walked. The library has
+  `Lifter::run_with_progress` and `Progress` for the same counters.
+
 ### Fixed
 
 - `factor` and `bases` warn when `N` is above 2^64, as `compare` already
