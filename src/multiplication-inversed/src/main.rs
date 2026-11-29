@@ -2,13 +2,15 @@
 use clap::{Parser, Subcommand};
 use multiplication_inversed::baseline::{pollard_rho, trial_division};
 use multiplication_inversed::export::{write_csv, write_dot};
-use multiplication_inversed::lifting::{LiftResult, Lifter, available_jobs};
+use multiplication_inversed::lifting::{LiftResult, Lifter, Progress, available_jobs};
 use multiplication_inversed::search_tree::SearchTree;
 use std::error::Error;
 use std::fs::File;
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 #[derive(Parser)]
@@ -33,6 +35,9 @@ enum Command {
         /// Threads to search with [default: every core of the machine]
         #[arg(short, long)]
         jobs: Option<usize>,
+        /// Show on stderr, every second, how far the search has gone
+        #[arg(short, long)]
+        progress: bool,
     },
     /// Write the search tree as DOT (and optionally CSV), for small N
     Tree {
@@ -111,7 +116,14 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             base,
             stats,
             jobs,
-        } => factor(number, base, stats, jobs.unwrap_or_else(available_jobs)),
+            progress,
+        } => factor(
+            number,
+            base,
+            stats,
+            jobs.unwrap_or_else(available_jobs),
+            progress,
+        ),
         Command::Tree {
             number,
             base,
@@ -137,16 +149,61 @@ fn warn_if_slow(number: u128, what: &str) {
     }
 }
 
+/// Runs the search on `jobs` threads and reports on stderr, every second,
+/// how far it has gone: on a terminal one line that is rewritten in place and
+/// cleared at the end, elsewhere one line per second.
+fn run_reporting(lifter: &Lifter, jobs: usize) -> LiftResult {
+    let progress: Progress = Progress::default();
+    let start: Instant = Instant::now();
+    let (finished, wait): (mpsc::Sender<()>, mpsc::Receiver<()>) = mpsc::channel();
+    thread::scope(|scope| {
+        let shown: &Progress = &progress;
+        scope.spawn(move || {
+            let terminal: bool = io::stderr().is_terminal();
+            while wait.recv_timeout(Duration::from_secs(1)) == Err(RecvTimeoutError::Timeout) {
+                let line: String = format!(
+                    "Progress: {} nodes, {}/{} subtrees, {:.0?}",
+                    shown.nodes(),
+                    shown.subtrees_done(),
+                    shown.subtrees(),
+                    start.elapsed()
+                );
+                if terminal {
+                    eprint!("\r{line}\x1b[K");
+                } else {
+                    eprintln!("{line}");
+                }
+            }
+            if terminal {
+                eprint!("\r\x1b[K");
+            }
+        });
+        let result: LiftResult = lifter.run_with_progress(jobs, &progress);
+        drop(finished);
+        result
+    })
+}
+
 fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
     let start: Instant = Instant::now();
     let value: T = f();
     (value, start.elapsed())
 }
 
-fn factor(number: u128, base: u32, stats: bool, jobs: usize) -> Result<(), Box<dyn Error>> {
+fn factor(
+    number: u128,
+    base: u32,
+    stats: bool,
+    jobs: usize,
+    progress: bool,
+) -> Result<(), Box<dyn Error>> {
     warn_if_slow(number, "the lifting search takes");
     let lifter: Lifter = Lifter::new(number, base)?;
-    let (result, elapsed): (LiftResult, Duration) = timed(|| lifter.run_parallel(jobs));
+    let (result, elapsed): (LiftResult, Duration) = if progress {
+        timed(|| run_reporting(&lifter, jobs))
+    } else {
+        timed(|| lifter.run_parallel(jobs))
+    };
 
     if result.pairs.is_empty() {
         out!("{number} is prime: no pair A × B with 2 ≤ A ≤ B.");

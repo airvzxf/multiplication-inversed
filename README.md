@@ -148,6 +148,7 @@ $B factor 720                   # every pair of 720
 $B factor 100160063 --stats     # candidates per level
 $B factor 1000 --base 7         # the same search in base 7
 $B factor 100160063 --jobs 1    # on one thread (default: every core)
+$B factor 1142857179142857177 --progress  # nodes and subtrees done, every second
 $B compare 1000036000099        # lifting vs trial division vs Pollard's rho
 $B bases 1000036000099          # cost in bases 2, 3, 6, 10, 16 and 30
 $B tree 8633 --csv              # factors.dot and factors.csv (search tree)
@@ -161,6 +162,11 @@ the machine (`--jobs` sets the number of threads). The pairs and the
 `bases` run on one thread by default, so the times compare with the
 single-thread trial division and rho; `--jobs` speeds up only the lifting
 search there.
+
+`--progress` prints on stderr, every second, the nodes visited and the
+subtrees walked out of all of them (a single line rewritten in place on a
+terminal). Subtrees differ a lot in size, so the count tells how many are
+left, not how long they will take. The pairs and the counts do not change.
 
 `N` goes up to `2¹²⁸ − 1` (the search runs on 64-bit words while `N` fits
 in them, and on 128-bit words above). The cost still grows like `√N`, so a

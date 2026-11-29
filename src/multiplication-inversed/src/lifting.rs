@@ -68,7 +68,7 @@
 use std::fmt;
 use std::num::NonZeroUsize;
 use std::ops::{Add, Div, Mul, Rem, Sub};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::thread;
 
 /// Smallest supported base.
@@ -288,10 +288,22 @@ impl Lifter {
     /// `0` and `1` both run on the calling thread only.
     #[must_use]
     pub fn run_parallel(&self, jobs: usize) -> LiftResult {
+        self.run_inner(jobs, None)
+    }
+
+    /// Runs the whole search on `jobs` threads, like
+    /// [`Lifter::run_parallel`], and keeps `progress` up to date while it
+    /// runs. The result is the same as without `progress`.
+    #[must_use]
+    pub fn run_with_progress(&self, jobs: usize, progress: &Progress) -> LiftResult {
+        self.run_inner(jobs, Some(progress))
+    }
+
+    fn run_inner(&self, jobs: usize, progress: Option<&Progress>) -> LiftResult {
         let (pairs, stats): (Vec<(u128, u128)>, LiftStats) = if u64::try_from(self.number).is_ok() {
-            self.search::<u64>().run(jobs)
+            self.search::<u64>().run(jobs, progress)
         } else {
-            self.search::<u128>().run(jobs)
+            self.search::<u128>().run(jobs, progress)
         };
         LiftResult { pairs, stats }
     }
@@ -307,6 +319,45 @@ impl Lifter {
             b_floor: if ceil > two { ceil } else { two },
             max_level: self.max_level,
             table: &self.table,
+        }
+    }
+}
+
+/// How far a running search has gone, read from another thread.
+///
+/// The search splits the tree into subtrees and updates these counters as it
+/// walks them, every few thousand nodes, so a reader sees values a little
+/// behind the real ones. Subtrees differ a lot in size: their count tells how
+/// many are left, not how much time.
+#[derive(Debug, Default)]
+pub struct Progress {
+    nodes: AtomicU64,
+    subtrees: AtomicUsize,
+    subtrees_done: AtomicUsize,
+}
+
+impl Progress {
+    /// Candidates visited so far, the root excluded.
+    #[must_use]
+    pub fn nodes(&self) -> u64 {
+        self.nodes.load(Ordering::Relaxed)
+    }
+
+    /// The subtrees the search split the tree into, or 0 before the split.
+    #[must_use]
+    pub fn subtrees(&self) -> usize {
+        self.subtrees.load(Ordering::Relaxed)
+    }
+
+    /// The subtrees whose walk has ended.
+    #[must_use]
+    pub fn subtrees_done(&self) -> usize {
+        self.subtrees_done.load(Ordering::Relaxed)
+    }
+
+    fn add_nodes(&self, count: u64) {
+        if count > 0 {
+            self.nodes.fetch_add(count, Ordering::Relaxed);
         }
     }
 }
@@ -557,42 +608,79 @@ impl<W: Word> Search<'_, W> {
         }
     }
 
-    /// Walks the subtree of `start`, depth first, `start` included.
-    fn walk(&self, start: Node<W>, pairs: &mut Vec<(u128, u128)>, stats: &mut LiftStats) {
+    /// Walks the subtree of `start`, depth first, `start` included, and adds
+    /// the nodes it visits to `progress` every `PROGRESS_STEP` nodes.
+    fn walk(
+        &self,
+        start: Node<W>,
+        pairs: &mut Vec<(u128, u128)>,
+        stats: &mut LiftStats,
+        progress: Option<&Progress>,
+    ) {
+        /// Few enough atomic adds that they cost nothing next to the walk.
+        const PROGRESS_STEP: u64 = 1 << 16;
         let mut stack: Vec<Node<W>> = vec![start];
+        let mut unreported: u64 = 0;
         while let Some(node) = stack.pop() {
             self.visit(&node, pairs, stats);
             self.expand(&node, &mut stack);
+            if let Some(progress) = progress {
+                unreported += u64::from(node.level > 0);
+                if unreported == PROGRESS_STEP {
+                    progress.add_nodes(unreported);
+                    unreported = 0;
+                }
+            }
+        }
+        if let Some(progress) = progress {
+            progress.add_nodes(unreported);
         }
     }
 
-    fn run(&self, jobs: usize) -> (Vec<(u128, u128)>, LiftStats) {
+    fn run(&self, jobs: usize, progress: Option<&Progress>) -> (Vec<(u128, u128)>, LiftStats) {
         let mut pairs: Vec<(u128, u128)> = Vec::new();
         let mut stats: LiftStats = LiftStats::default();
 
-        if jobs <= 1 {
-            self.walk(self.root(), &mut pairs, &mut stats);
+        if jobs <= 1 && progress.is_none() {
+            self.walk(self.root(), &mut pairs, &mut stats, None);
         } else {
+            // With progress, one thread splits the tree too: the subtrees
+            // count what is left.
+            let jobs: usize = jobs.max(1);
             let frontier: Vec<Node<W>> = self.frontier(jobs, &mut pairs, &mut stats);
+            if let Some(progress) = progress {
+                progress.add_nodes(stats.total_nodes);
+                progress.subtrees.store(frontier.len(), Ordering::Relaxed);
+            }
             let next: AtomicUsize = AtomicUsize::new(0);
             let work = || {
                 let mut own_pairs: Vec<(u128, u128)> = Vec::new();
                 let mut own_stats: LiftStats = LiftStats::default();
                 while let Some(node) = frontier.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    self.walk(*node, &mut own_pairs, &mut own_stats);
+                    self.walk(*node, &mut own_pairs, &mut own_stats, progress);
+                    if let Some(progress) = progress {
+                        progress.subtrees_done.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
                 (own_pairs, own_stats)
             };
-            thread::scope(|scope| {
-                let workers: Vec<_> = (0..jobs.min(frontier.len()))
-                    .map(|_| scope.spawn(work))
-                    .collect();
-                for worker in workers {
-                    let (own_pairs, own_stats) = worker.join().expect("a search thread panicked");
-                    pairs.extend(own_pairs);
-                    stats.merge(&own_stats);
-                }
-            });
+            if jobs == 1 {
+                let (own_pairs, own_stats) = work();
+                pairs.extend(own_pairs);
+                stats.merge(&own_stats);
+            } else {
+                thread::scope(|scope| {
+                    let workers: Vec<_> = (0..jobs.min(frontier.len()))
+                        .map(|_| scope.spawn(work))
+                        .collect();
+                    for worker in workers {
+                        let (own_pairs, own_stats) =
+                            worker.join().expect("a search thread panicked");
+                        pairs.extend(own_pairs);
+                        stats.merge(&own_stats);
+                    }
+                });
+            }
         }
 
         pairs.sort_unstable();
@@ -895,8 +983,8 @@ mod tests {
     #[test]
     fn both_widths_agree_on_the_same_number() {
         let lifter: Lifter = Lifter::new(100_160_063, 7).unwrap();
-        let (narrow, narrow_stats) = lifter.search::<u64>().run(1);
-        let (wide, wide_stats) = lifter.search::<u128>().run(1);
+        let (narrow, narrow_stats) = lifter.search::<u64>().run(1, None);
+        let (wide, wide_stats) = lifter.search::<u128>().run(1, None);
         assert_eq!(narrow, wide);
         assert_eq!(narrow_stats, wide_stats);
     }
@@ -923,9 +1011,29 @@ mod tests {
     fn parallel_search_matches_in_the_wide_width() {
         let lifter: Lifter = Lifter::new(100_160_063, 7).unwrap();
         assert_eq!(
-            lifter.search::<u128>().run(4),
-            lifter.search::<u128>().run(1)
+            lifter.search::<u128>().run(4, None),
+            lifter.search::<u128>().run(1, None)
         );
+    }
+
+    #[test]
+    fn progress_ends_at_the_totals_and_does_not_change_the_result() {
+        for (number, base) in [
+            (100_160_063, 10),
+            (720, 10),
+            (97, 2),
+            (1_000_036_000_099, 30),
+        ] {
+            let lifter: Lifter = Lifter::new(number, base).unwrap();
+            let plain: LiftResult = lifter.run();
+            for jobs in [1, 4] {
+                let progress: Progress = Progress::default();
+                let result: LiftResult = lifter.run_with_progress(jobs, &progress);
+                assert_eq!(result, plain, "N = {number}, base {base}, {jobs} jobs");
+                assert_eq!(progress.nodes(), plain.stats.total_nodes);
+                assert_eq!(progress.subtrees_done(), progress.subtrees());
+            }
+        }
     }
 
     #[test]
