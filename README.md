@@ -107,7 +107,7 @@ has an archive for Linux and macOS (x86_64 and aarch64) and for Windows
 (x86_64), each with a `.sha256` file:
 
 ```sh
-V=v0.4.2
+V=v0.4.3
 T=x86_64-unknown-linux-gnu   # or aarch64-unknown-linux-gnu,
                              # x86_64-apple-darwin, aarch64-apple-darwin
 A=multiplication-inversed-$V-$T.tar.gz
