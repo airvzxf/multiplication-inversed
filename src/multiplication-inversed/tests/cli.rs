@@ -2,6 +2,7 @@
 //! End-to-end tests of the command-line interface: they run the real binary.
 
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
 
@@ -338,4 +339,41 @@ fn a_closed_stdout_ends_quietly() {
     let output: Output = child.wait_with_output().expect("the binary ends");
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(stderr(&output), "");
+}
+
+/// The first stderr line of a command that may run for years: it is read,
+/// then the process is killed.
+fn first_stderr_line(args: &[&str]) -> String {
+    let mut child: Child = Command::new(env!("CARGO_BIN_EXE_multiplication-inversed"))
+        .args(args)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the binary runs");
+    let mut line: String = String::new();
+    BufReader::new(child.stderr.take().expect("stderr is piped"))
+        .read_line(&mut line)
+        .expect("stderr is readable");
+    let _ = child.kill();
+    let _ = child.wait();
+    line
+}
+
+#[test]
+fn every_search_warns_when_n_is_above_2_64() {
+    // A prime near 2^128: every search would run for thousands of years.
+    let prime: &str = "340282366920938463463374607431768211297";
+    for command in ["factor", "compare", "bases"] {
+        let line: String = first_stderr_line(&[command, prime]);
+        assert!(
+            line.starts_with("Warning: N is above 2^64"),
+            "{command}: {line}"
+        );
+    }
+}
+
+#[test]
+fn no_warning_for_a_small_n() {
+    let output: Output = run(&["factor", "720"]);
+    assert!(!stderr(&output).contains("Warning"), "{}", stderr(&output));
 }

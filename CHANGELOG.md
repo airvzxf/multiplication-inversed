@@ -6,6 +6,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `factor` and `bases` warn when `N` is above 2^64, as `compare` already
+  did: the lifting search takes about √N steps there and may not finish.
+
 ## [0.4.2] - 2026-11-28
 
 ### Fixed
