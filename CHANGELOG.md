@@ -11,6 +11,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `factor --progress` shows on stderr, every second, how many nodes the
   search has visited and how many subtrees it has walked. The library has
   `Lifter::run_with_progress` and `Progress` for the same counters.
+- A `CodeQL` workflow scans the Rust code and the workflows on every pull
+  request, every push to `main` and once a week, and a `Scorecard` workflow
+  rates the project's security practices with OpenSSF Scorecard. Both send
+  their results to the repository's code scanning alerts.
 
 ### Fixed
 
