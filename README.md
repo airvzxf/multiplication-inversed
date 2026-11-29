@@ -1,5 +1,7 @@
 # Multiplication inversed
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/airvzxf/multiplication-inversed/badge)](https://scorecard.dev/viewer/?uri=github.com/airvzxf/multiplication-inversed)
+
 Given a number `N`, find every pair `A × B = N` by undoing the multiplication
 **digit by digit, starting from the units**: first the units of both factors,
 then the tens, then the hundreds, and so on.
