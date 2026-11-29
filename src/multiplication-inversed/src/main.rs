@@ -129,6 +129,14 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
     }
 }
 
+/// Warns on stderr that a search over `N` above 2^64 may not finish: it
+/// takes about `√N` steps, more than 2^32. `what` names the searches.
+fn warn_if_slow(number: u128, what: &str) {
+    if number > u128::from(u64::MAX) {
+        eprintln!("Warning: N is above 2^64; {what} about √N steps and may not finish.");
+    }
+}
+
 fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
     let start: Instant = Instant::now();
     let value: T = f();
@@ -136,6 +144,7 @@ fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
 }
 
 fn factor(number: u128, base: u32, stats: bool, jobs: usize) -> Result<(), Box<dyn Error>> {
+    warn_if_slow(number, "the lifting search takes");
     let lifter: Lifter = Lifter::new(number, base)?;
     let (result, elapsed): (LiftResult, Duration) = timed(|| lifter.run_parallel(jobs));
 
@@ -195,12 +204,7 @@ fn tree(
 }
 
 fn compare(number: u128, jobs: usize) -> Result<(), Box<dyn Error>> {
-    if number > u128::from(u64::MAX) {
-        eprintln!(
-            "Warning: N is above 2^64; lifting and trial division both take about √N steps \
-             and may not finish."
-        );
-    }
+    warn_if_slow(number, "lifting and trial division both take");
     let lifter: Lifter = Lifter::new(number, 10)?;
     let (lift_result, lift_time): (LiftResult, Duration) = timed(|| lifter.run_parallel(jobs));
     let ((smallest, divisions), trial_time): ((Option<u128>, u64), Duration) =
@@ -258,6 +262,7 @@ fn compare(number: u128, jobs: usize) -> Result<(), Box<dyn Error>> {
 }
 
 fn compare_bases(number: u128, bases: &[u32], jobs: usize) -> Result<(), Box<dyn Error>> {
+    warn_if_slow(number, "the lifting search takes");
     out!("N = {number}");
     out!(
         "{:>5} {:>8} {:>14} {:>14} {:>12}",
