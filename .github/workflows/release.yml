@@ -16,10 +16,7 @@ on:
         required: true
 
 permissions:
-  contents: write
-  # Signs the build provenance of each archive (the attest step below).
-  id-token: write
-  attestations: write
+  contents: read
 
 concurrency:
   group: release-${{ github.event.release.tag_name || inputs.tag || github.ref }}
@@ -35,6 +32,12 @@ jobs:
   build:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
+    permissions:
+      # Uploads the archives to the release.
+      contents: write
+      # Signs the build provenance of each archive (the attest step below).
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:

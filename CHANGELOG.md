@@ -16,6 +16,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   rates the project's security practices with OpenSSF Scorecard. Both send
   their results to the repository's code scanning alerts.
 
+### Changed
+
+- The release workflow grants write permissions only to its build job; the
+  rest of the workflow reads.
+
 ### Fixed
 
 - `factor` and `bases` warn when `N` is above 2^64, as `compare` already
