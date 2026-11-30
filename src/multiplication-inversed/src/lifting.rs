@@ -244,7 +244,12 @@ impl Lifter {
     pub fn push_children(&self, node: &Candidate, out: &mut Vec<Candidate>) {
         let search: Search<'_, u128> = self.search();
         let mut children: Vec<Node<u128>> = Vec::new();
-        search.expand(&search.node_of(node), &mut children);
+        search.expand::<false>(
+            &search.node_of(node),
+            &mut children,
+            &mut Vec::new(),
+            &mut LiftStats::default(),
+        );
         out.extend(children.iter().map(Node::candidate));
     }
 
@@ -311,12 +316,25 @@ impl Lifter {
     fn search<W: Word>(&self) -> Search<'_, W> {
         let ceil: W = W::from_u128(self.ceil_sqrt_n);
         let two: W = W::from_u32(2);
+        let b_floor: W = if ceil > two { ceil } else { two };
+        let base: W = W::from_u32(self.radix);
+        // For each level k, b_floor = q·bᵏ + rem: store (q·bᵏ, rem).
+        let mut b_floor_split: Vec<(W, W)> = Vec::with_capacity(self.max_level as usize + 1);
+        let mut modulus: Option<W> = Some(W::from_u32(1));
+        for _ in 0..=self.max_level {
+            b_floor_split.push(match modulus {
+                Some(m) => (b_floor / m * m, b_floor % m),
+                // bᵏ is above every value of this width, so above b_floor.
+                None => (W::ZERO, b_floor),
+            });
+            modulus = modulus.and_then(|m| m.checked_mul(base));
+        }
         Search {
             n: W::from_u128(self.number),
             base: W::from_u32(self.radix),
             radix: self.radix,
             sqrt_n: W::from_u128(self.sqrt_n),
-            b_floor: if ceil > two { ceil } else { two },
+            b_floor_split,
             max_level: self.max_level,
             table: &self.table,
         }
@@ -399,7 +417,6 @@ pub(crate) trait Word:
     /// Converts a value known to fit in this width.
     fn from_u128(value: u128) -> Self;
     fn checked_mul(self, other: Self) -> Option<Self>;
-    fn div_ceil(self, other: Self) -> Self;
     fn isqrt(self) -> Self;
     /// The value of a remainder modulo the base.
     fn small(self) -> u32;
@@ -421,10 +438,6 @@ macro_rules! impl_word {
             #[inline]
             fn checked_mul(self, other: Self) -> Option<Self> {
                 <$t>::checked_mul(self, other)
-            }
-            #[inline]
-            fn div_ceil(self, other: Self) -> Self {
-                <$t>::div_ceil(self, other)
             }
             #[inline]
             fn isqrt(self) -> Self {
@@ -481,8 +494,9 @@ struct Search<'t, W> {
     base: W,
     radix: u32,
     sqrt_n: W,
-    /// `max(⌈√N⌉, 2)`: the smallest value the larger factor can take.
-    b_floor: W,
+    /// `b_floor_split[k] = (q·bᵏ, rem)` with `q·bᵏ + rem = max(⌈√N⌉, 2)`,
+    /// the smallest value the larger factor can take.
+    b_floor_split: Vec<(W, W)>,
     max_level: u32,
     table: &'t SolutionTable,
 }
@@ -516,24 +530,43 @@ impl<W: Word> Search<'_, W> {
         }
     }
 
-    /// The smallest `B` with residue `r` modulo `m`: the first value of the
-    /// residue class from `max(⌈√N⌉, 2)` up.
+    /// The smallest `B` with residue `r` modulo `bᵏ` (`k = level`, `r < bᵏ`):
+    /// the first value of the residue class from `max(⌈√N⌉, 2) = q·bᵏ + rem`
+    /// up. That is `q·bᵏ + r` when `r ≥ rem`, one `bᵏ` more otherwise; it
+    /// needs no division, and this runs for every digit the search tries.
     #[inline]
-    fn lower_b(&self, r: W, m: W) -> W {
-        if r >= self.b_floor {
-            r
+    fn lower_b(&self, r: W, level: u32, modulus: W) -> W {
+        let (whole, rem): (W, W) = self.b_floor_split[level as usize];
+        if r >= rem {
+            whole + r
         } else {
-            r + (self.b_floor - r).div_ceil(m) * m
+            whole + modulus + r
         }
     }
 
-    /// Appends the valid children of `node` to `out`.
-    fn expand(&self, node: &Node<W>, out: &mut Vec<Node<W>>) {
+    /// `node` has no children: past the last digit, or `A` has no value left
+    /// but its residue.
+    #[inline]
+    fn is_leaf(&self, a: W, modulus: W, level: u32) -> bool {
+        level >= self.max_level || (a >= W::from_u32(2) && a + modulus > self.sqrt_n)
+    }
+
+    /// Appends the valid children of `node` to `out`. With `VISIT_LEAVES`,
+    /// it visits the leaves at once instead: most of the tree is leaves, and
+    /// they need neither a carry nor a place on the stack. Returns how many
+    /// leaves it visited.
+    fn expand<const VISIT_LEAVES: bool>(
+        &self,
+        node: &Node<W>,
+        out: &mut Vec<Node<W>>,
+        pairs: &mut Vec<(u128, u128)>,
+        stats: &mut LiftStats,
+    ) -> u64 {
         let two: W = W::from_u32(2);
-        // Past the last digit, or `A` has no value left but its residue.
-        if node.level >= self.max_level || (node.a >= two && node.a + node.modulus > self.sqrt_n) {
-            return;
+        if self.is_leaf(node.a, node.modulus, node.level) {
+            return 0;
         }
+        let mut leaves: u64 = 0;
         let radix: u32 = self.radix;
         let m: W = node.modulus;
         let next_m: W = m * self.base;
@@ -568,9 +601,25 @@ impl<W: Word> Search<'_, W> {
                 }
                 let lift_b: W = W::from_u32(db);
                 let b: W = node.b + lift_b * m;
-                match lower_a.checked_mul(self.lower_b(b, next_m)) {
+                match lower_a.checked_mul(self.lower_b(b, node.level + 1, next_m)) {
                     Some(bound) if bound <= self.n => {}
                     _ => continue,
+                }
+                let b0: u32 = if node.level == 0 { db } else { node.b0 };
+                if VISIT_LEAVES && self.is_leaf(a, next_m, node.level + 1) {
+                    let leaf: Node<W> = Node {
+                        a,
+                        b,
+                        modulus: next_m,
+                        carry: W::ZERO,
+                        level: node.level + 1,
+                        a0,
+                        b0,
+                        fresh: da != 0,
+                    };
+                    self.visit(&leaf, pairs, stats);
+                    leaves += 1;
+                    continue;
                 }
                 // A'·B' ≤ N, so the new carry is not negative.
                 let spent: W = step_a * node.b + lift_b * a;
@@ -584,11 +633,12 @@ impl<W: Word> Search<'_, W> {
                     carry: shifted / self.base,
                     level: node.level + 1,
                     a0,
-                    b0: if node.level == 0 { db } else { node.b0 },
+                    b0,
                     fresh: da != 0,
                 });
             }
         }
+        leaves
     }
 
     /// The pair completed by `node`, tested only when its `A` is new.
@@ -623,10 +673,10 @@ impl<W: Word> Search<'_, W> {
         let mut unreported: u64 = 0;
         while let Some(node) = stack.pop() {
             self.visit(&node, pairs, stats);
-            self.expand(&node, &mut stack);
+            let leaves: u64 = self.expand::<true>(&node, &mut stack, pairs, stats);
             if let Some(progress) = progress {
-                unreported += u64::from(node.level > 0);
-                if unreported == PROGRESS_STEP {
+                unreported += u64::from(node.level > 0) + leaves;
+                if unreported >= PROGRESS_STEP {
                     progress.add_nodes(unreported);
                     unreported = 0;
                 }
@@ -705,7 +755,7 @@ impl<W: Word> Search<'_, W> {
         while !level.is_empty() && level.len() < wanted {
             for node in &level {
                 self.visit(node, pairs, stats);
-                self.expand(node, &mut below);
+                self.expand::<true>(node, &mut below, pairs, stats);
             }
             std::mem::swap(&mut level, &mut below);
             below.clear();
@@ -908,14 +958,45 @@ mod tests {
         let lifter: Lifter = Lifter::new(100, 10).unwrap();
         let search: Search<'_, u64> = lifter.search();
         // ⌈√100⌉ = 10: residue 3 mod 10 starts at 13, residue 0 at 10.
-        assert_eq!(search.lower_b(3, 10), 13);
-        assert_eq!(search.lower_b(0, 10), 10);
-        assert_eq!(search.lower_b(42, 100), 42);
+        assert_eq!(search.lower_b(3, 1, 10), 13);
+        assert_eq!(search.lower_b(0, 1, 10), 10);
+        assert_eq!(search.lower_b(42, 2, 100), 42);
         // ⌈√2⌉ = 2, and a factor is never 0 or 1.
         let small: Lifter = Lifter::new(2, 10).unwrap();
         let search: Search<'_, u64> = small.search();
-        assert_eq!(search.lower_b(1, 10), 11);
-        assert_eq!(search.lower_b(2, 10), 2);
+        assert_eq!(search.lower_b(1, 1, 10), 11);
+        assert_eq!(search.lower_b(2, 1, 10), 2);
+    }
+
+    #[test]
+    fn lower_bound_of_b_matches_the_division() {
+        for (n, base) in [
+            (100_u128, 10_u32),
+            (2, 10),
+            (1_000_036_000_099, 10),
+            (97 * 89, 7),
+            (1 << 40, 2),
+        ] {
+            let lifter: Lifter = Lifter::new(n, base).unwrap();
+            let search: Search<'_, u64> = lifter.search();
+            let floor: u64 = u64::try_from(lifter.ceil_sqrt_n.max(2)).unwrap();
+            let mut modulus: u64 = 1;
+            for level in 0..=lifter.max_level {
+                for r in (0..modulus).step_by(usize::try_from(modulus / 50 + 1).unwrap()) {
+                    let expected: u64 = if r >= floor {
+                        r
+                    } else {
+                        r + (floor - r).div_ceil(modulus) * modulus
+                    };
+                    assert_eq!(
+                        search.lower_b(r, level, modulus),
+                        expected,
+                        "n={n} base={base} level={level} r={r}"
+                    );
+                }
+                modulus *= u64::from(base);
+            }
+        }
     }
 
     #[test]
