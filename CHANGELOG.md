@@ -6,6 +6,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A `Fuzz` workflow runs two cargo-fuzz targets on every pull request, every
+  push to `main` and, for longer, once a week: the lifting search (serial and
+  parallel) against trial division, and building and exporting a search tree.
+- Property tests check the parallel search against the serial one, the
+  search tree against trial division, `is_prime` against trial division and
+  that `pollard_rho` returns a proper divisor.
+
 ## [0.4.3] - 2026-11-29
 
 ### Added

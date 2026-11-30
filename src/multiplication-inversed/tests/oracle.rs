@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The lifting search must return exactly the pairs trial division finds.
 
-use multiplication_inversed::baseline::{all_factor_pairs, is_prime};
-use multiplication_inversed::lifting::{MAX_BASE, MIN_BASE, factor_pairs};
+use multiplication_inversed::baseline::{all_factor_pairs, is_prime, pollard_rho, trial_division};
+use multiplication_inversed::lifting::{Lifter, MAX_BASE, MIN_BASE, factor_pairs};
+use multiplication_inversed::search_tree::SearchTree;
 use proptest::prelude::*;
 
 #[test]
@@ -61,5 +62,52 @@ proptest! {
             prop_assert!(2 <= a && a <= b && a * b == n);
         }
         prop_assert_eq!(result.pairs.is_empty(), is_prime(u64::try_from(n).unwrap()));
+    }
+
+    #[test]
+    fn parallel_search_matches_the_serial_one(
+        n in 2..10_000_000_u128,
+        base in MIN_BASE..=MAX_BASE,
+        jobs in 2..6_usize,
+    ) {
+        let lifter = Lifter::new(n, base).unwrap();
+        prop_assert_eq!(lifter.run_parallel(jobs), lifter.run());
+    }
+
+    #[test]
+    fn a_whole_tree_finds_the_same_pairs(n in 2..20_000_u128, base in MIN_BASE..=MAX_BASE) {
+        let lifter = Lifter::new(n, base).unwrap();
+        let tree = SearchTree::build(&lifter, 1_000_000);
+        prop_assert!(!tree.truncated);
+        prop_assert_eq!(tree.pairs(), all_factor_pairs(n));
+    }
+
+    #[test]
+    fn a_cut_tree_finds_only_true_pairs(
+        n in 2..1_000_000_u128,
+        base in MIN_BASE..=MAX_BASE,
+        max_nodes in 1..500_usize,
+    ) {
+        let lifter = Lifter::new(n, base).unwrap();
+        let tree = SearchTree::build(&lifter, max_nodes);
+        prop_assert!(tree.graph.node_count() <= max_nodes);
+        let all = all_factor_pairs(n);
+        for pair in tree.pairs() {
+            prop_assert!(all.contains(&pair), "{:?} is not a pair of {}", pair, n);
+        }
+    }
+
+    #[test]
+    fn primality_agrees_with_trial_division(n in 0..10_000_000_000_u64) {
+        let prime = n >= 2 && trial_division(u128::from(n)).0.is_none();
+        prop_assert_eq!(is_prime(n), prime);
+    }
+
+    #[test]
+    fn pollard_rho_finds_a_proper_divisor(n in 0..u64::MAX) {
+        match pollard_rho(n) {
+            Some(d) => prop_assert!(1 < d && d < n && n % d == 0, "{} is not a divisor of {}", d, n),
+            None => prop_assert!(n < 4 || is_prime(n)),
+        }
     }
 }
