@@ -137,15 +137,20 @@ impl LiftStats {
     }
 
     fn record(&mut self, level: u32) {
-        if level == 0 {
+        self.record_many(level, 1);
+    }
+
+    /// Counts `count` candidates with `level` digits fixed.
+    fn record_many(&mut self, level: u32, count: u64) {
+        if level == 0 || count == 0 {
             return;
         }
         let index: usize = level as usize - 1;
         if self.per_level.len() <= index {
             self.per_level.resize(index + 1, 0);
         }
-        self.per_level[index] += 1;
-        self.total_nodes += 1;
+        self.per_level[index] += count;
+        self.total_nodes += count;
     }
 
     /// Adds the counts of `other` to these.
@@ -571,8 +576,18 @@ impl<W: Word> Search<'_, W> {
         let m: W = node.modulus;
         let next_m: W = m * self.base;
         let carry_digit: u32 = (node.carry % self.base).small();
+        // The units digit of B: unknown at the root, where it is chosen.
+        let b_units: u32 = if node.level == 0 { 0 } else { node.b0 };
+        // r = (carry − da·B0) mod base, kept up to date one da at a time.
+        let mut next_r: u32 = carry_digit;
 
         for da in 0..radix {
+            let r: u32 = next_r;
+            next_r = if next_r >= b_units {
+                next_r - b_units
+            } else {
+                next_r + radix - b_units
+            };
             let step_a: W = W::from_u32(da);
             let a: W = node.a + step_a * m;
             let lower_a: W = if a >= two { a } else { a + next_m };
@@ -586,12 +601,7 @@ impl<W: Word> Search<'_, W> {
             }
             // (N − A'·B')/m = carry − da·B − db·A' must end in 0. Only the
             // units digits matter: B ends in b0 and A' ends in a0.
-            let (a0, b_units): (u32, u32) = if node.level == 0 {
-                (da, 0)
-            } else {
-                (node.a0, node.b0)
-            };
-            let r: u32 = (carry_digit + radix - da * b_units % radix) % radix;
+            let a0: u32 = if node.level == 0 { da } else { node.a0 };
 
             for &db in self.table.digits(a0, r) {
                 let db: u32 = u32::from(db);
@@ -617,7 +627,10 @@ impl<W: Word> Search<'_, W> {
                         b0,
                         fresh: da != 0,
                     };
-                    self.visit(&leaf, pairs, stats);
+                    // Counted all at once below: every leaf here has one level.
+                    if let Some((small, large)) = self.completed(&leaf) {
+                        pairs.push((small.to_u128(), large.to_u128()));
+                    }
                     leaves += 1;
                     continue;
                 }
@@ -638,6 +651,7 @@ impl<W: Word> Search<'_, W> {
                 });
             }
         }
+        stats.record_many(node.level + 1, leaves);
         leaves
     }
 
