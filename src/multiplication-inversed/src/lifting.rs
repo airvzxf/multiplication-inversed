@@ -339,6 +339,9 @@ impl Lifter {
             base: W::from_u32(self.radix),
             radix: self.radix,
             sqrt_n: W::from_u128(self.sqrt_n),
+            exact_n: (self.number < 1 << f64::MANTISSA_DIGITS)
+                .then(|| W::from_u128(self.number).to_f64()),
+            base_f64: f64::from(self.radix),
             b_floor_split,
             max_level: self.max_level,
             table: &self.table,
@@ -426,6 +429,10 @@ pub(crate) trait Word:
     /// The value of a remainder modulo the base.
     fn small(self) -> u32;
     fn to_u128(self) -> u128;
+    /// Converts a value below 2⁵³, which `f64` holds exactly.
+    fn to_f64(self) -> f64;
+    /// Truncates a value that is not negative and fits in this width.
+    fn from_f64(value: f64) -> Self;
 }
 
 macro_rules! impl_word {
@@ -457,6 +464,29 @@ macro_rules! impl_word {
             #[inline]
             fn to_u128(self) -> u128 {
                 self.into()
+            }
+            #[inline]
+            // Each width fires only some of these lints, so `expect` does not fit.
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_possible_wrap,
+                clippy::cast_precision_loss,
+                reason = "only called on values below 2⁵³"
+            )]
+            fn to_f64(self) -> f64 {
+                debug_assert!(self < 1 << f64::MANTISSA_DIGITS);
+                // Through i64: x86-64 converts signed integers in one
+                // instruction, unsigned ones in several.
+                (self as i64) as f64
+            }
+            #[inline]
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "only called on quotients of values below 2⁵³"
+            )]
+            fn from_f64(value: f64) -> Self {
+                (value as i64) as Self
             }
         }
     )*};
@@ -499,6 +529,12 @@ struct Search<'t, W> {
     base: W,
     radix: u32,
     sqrt_n: W,
+    /// `N` as an `f64` when it is below 2⁵³, so that `f64` holds it exactly
+    /// and every carry too: then the search divides in `f64`, which is far
+    /// faster than an integer division.
+    exact_n: Option<f64>,
+    /// The base as an `f64`.
+    base_f64: f64,
     /// `b_floor_split[k] = (q·bᵏ, rem)` with `q·bᵏ + rem = max(⌈√N⌉, 2)`,
     /// the smallest value the larger factor can take.
     b_floor_split: Vec<(W, W)>,
@@ -575,7 +611,7 @@ impl<W: Word> Search<'_, W> {
         let radix: u32 = self.radix;
         let m: W = node.modulus;
         let next_m: W = m * self.base;
-        let carry_digit: u32 = (node.carry % self.base).small();
+        let carry_digit: u32 = self.low_digit(node.carry);
         // The units digit of B: unknown at the root, where it is chosen.
         let b_units: u32 = if node.level == 0 { 0 } else { node.b0 };
         // r = (carry − da·B0) mod base, kept up to date one da at a time.
@@ -602,6 +638,8 @@ impl<W: Word> Search<'_, W> {
             // (N − A'·B')/m = carry − da·B − db·A' must end in 0. Only the
             // units digits matter: B ends in b0 and A' ends in a0.
             let a0: u32 = if node.level == 0 { da } else { node.a0 };
+            // Whether the children are leaves depends on A' alone.
+            let leaf_a: bool = VISIT_LEAVES && self.is_leaf(a, next_m, node.level + 1);
 
             for &db in self.table.digits(a0, r) {
                 let db: u32 = u32::from(db);
@@ -615,25 +653,15 @@ impl<W: Word> Search<'_, W> {
                     Some(bound) if bound <= self.n => {}
                     _ => continue,
                 }
-                let b0: u32 = if node.level == 0 { db } else { node.b0 };
-                if VISIT_LEAVES && self.is_leaf(a, next_m, node.level + 1) {
-                    let leaf: Node<W> = Node {
-                        a,
-                        b,
-                        modulus: next_m,
-                        carry: W::ZERO,
-                        level: node.level + 1,
-                        a0,
-                        b0,
-                        fresh: da != 0,
-                    };
-                    // Counted all at once below: every leaf here has one level.
-                    if let Some((small, large)) = self.completed(&leaf) {
+                if leaf_a {
+                    if let Some((small, large)) = self.completed_by(a, da != 0) {
                         pairs.push((small.to_u128(), large.to_u128()));
                     }
+                    // Counted all at once below: every leaf here has one level.
                     leaves += 1;
                     continue;
                 }
+                let b0: u32 = if node.level == 0 { db } else { node.b0 };
                 // A'·B' ≤ N, so the new carry is not negative.
                 let spent: W = step_a * node.b + lift_b * a;
                 debug_assert!(spent <= node.carry);
@@ -643,7 +671,7 @@ impl<W: Word> Search<'_, W> {
                     a,
                     b,
                     modulus: next_m,
-                    carry: shifted / self.base,
+                    carry: self.shift(shifted),
                     level: node.level + 1,
                     a0,
                     b0,
@@ -655,12 +683,53 @@ impl<W: Word> Search<'_, W> {
         leaves
     }
 
+    /// `carry mod base`.
+    #[inline]
+    fn low_digit(&self, carry: W) -> u32 {
+        if self.exact_n.is_none() {
+            return (carry % self.base).small();
+        }
+        // Rounding is monotonic and integers below 2⁵³ are exact, so the
+        // rounded quotient is the true one or one more.
+        let mut q: W = W::from_f64(carry.to_f64() / self.base_f64);
+        if q * self.base > carry {
+            q = q - W::from_u32(1);
+        }
+        (carry - q * self.base).small()
+    }
+
+    /// `value / base` for a multiple of the base.
+    #[inline]
+    fn shift(&self, value: W) -> W {
+        if self.exact_n.is_none() {
+            return value / self.base;
+        }
+        // The quotient is an integer below 2⁵³: the division gives it exactly.
+        W::from_f64(value.to_f64() / self.base_f64)
+    }
+
     /// The pair completed by `node`, tested only when its `A` is new.
     #[inline]
     fn completed(&self, node: &Node<W>) -> Option<(W, W)> {
+        self.completed_by(node.a, node.fresh)
+    }
+
+    /// The pair `(a, N / a)` when `a` is new (`fresh`) and divides `N`.
+    #[inline]
+    fn completed_by(&self, a: W, fresh: bool) -> Option<(W, W)> {
         let two: W = W::from_u32(2);
-        (node.fresh && node.a >= two && node.a <= self.sqrt_n && self.n % node.a == W::ZERO)
-            .then(|| (node.a, self.n / node.a))
+        if !fresh || a < two || a > self.sqrt_n {
+            return None;
+        }
+        if let Some(n) = self.exact_n {
+            // An integer division is far slower than a float one. When a
+            // divides N, N/a is an integer below 2⁵³, and a correctly
+            // rounded division gives it exactly; when it does not, no
+            // integer q has a·q = N. So the test is exact either way.
+            let q: W = W::from_f64(n / a.to_f64());
+            return (a * q == self.n).then_some((a, q));
+        }
+        (self.n % a == W::ZERO).then(|| (a, self.n / a))
     }
 
     /// Visits `node`: counts it and keeps the pair it completes, if any.
@@ -980,6 +1049,46 @@ mod tests {
         let search: Search<'_, u64> = small.search();
         assert_eq!(search.lower_b(1, 1, 10), 11);
         assert_eq!(search.lower_b(2, 1, 10), 2);
+    }
+
+    #[test]
+    fn float_divisions_match_the_integer_ones() {
+        let largest: u128 = (1 << f64::MANTISSA_DIGITS) - 1;
+        for (n, base) in [
+            (largest, 10_u32),
+            (largest, 36),
+            (largest - 6, 7),
+            (1_000_036_000_099, 10),
+        ] {
+            let lifter: Lifter = Lifter::new(n, base).unwrap();
+            let search: Search<'_, u64> = lifter.search();
+            assert!(search.exact_n.is_some());
+            let n64: u64 = u64::try_from(n).unwrap();
+            let base64: u64 = u64::from(base);
+            let mut values: Vec<u64> = (0..2000).chain(n64 - 2000..=n64).collect();
+            values.extend((0..64).map(|k| n64 >> k));
+            for x in values {
+                assert_eq!(
+                    u64::from(search.low_digit(x)),
+                    x % base64,
+                    "x={x} base={base}"
+                );
+                let multiple: u64 = x - x % base64;
+                assert_eq!(
+                    search.shift(multiple),
+                    multiple / base64,
+                    "x={multiple} base={base}"
+                );
+            }
+            let root: u64 = search.sqrt_n;
+            for a in (2..2000).chain(root - 2000..=root) {
+                let expected: Option<(u64, u64)> = n64.is_multiple_of(a).then(|| (a, n64 / a));
+                assert_eq!(search.completed_by(a, true), expected, "n={n} a={a}");
+            }
+        }
+        // Above 2⁵³ the search divides integers.
+        let lifter: Lifter = Lifter::new(1 << f64::MANTISSA_DIGITS, 10).unwrap();
+        assert!(lifter.search::<u64>().exact_n.is_none());
     }
 
     #[test]
