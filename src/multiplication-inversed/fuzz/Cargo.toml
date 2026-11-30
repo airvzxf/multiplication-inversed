@@ -1,0 +1,31 @@
+[package]
+name = "multiplication-inversed-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+multiplication-inversed = { path = ".." }
+
+# Keeps the fuzz crate out of the main crate's build.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "lifting"
+path = "fuzz_targets/lifting.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tree"
+path = "fuzz_targets/tree.rs"
+test = false
+doc = false
+bench = false

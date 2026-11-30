@@ -183,6 +183,7 @@ cargo test                     # unit, CLI and trial-division oracle tests
 cargo clippy --all-targets -- -D warnings
 cargo deny check               # advisories and licenses of the dependencies
 cargo bench --bench factor     # criterion: lifting, trial division, rho
+cd fuzz && cargo +nightly fuzz run lifting   # or `tree`; needs cargo-fuzz
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the hooks and CI, [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for how we treat each other, and [CHANGELOG.md](CHANGELOG.md) for the release history.
